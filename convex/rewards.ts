@@ -5,6 +5,7 @@ import { vChampionCategory, vRewardKind } from './lib/validators';
 import { adjustXpEntry, computeXp, XP_RULES } from './lib/xp';
 import { VOTES_REQUIRED } from './lib/verificationEngine';
 import { audit, clean, currentUserOrNull, fail, rateLimit, requireRole } from './lib/permissions';
+import { activeSanction, assertNotRestricted } from './lib/abuse';
 
 const DIGITAL = ['badge', 'certificate'] as const;
 const isDigital = (k: Doc<'rewards'>['kind']) => (DIGITAL as readonly string[]).includes(k);
@@ -104,6 +105,7 @@ export const request = mutation({
   args: { rewardId: v.id('rewards'), deliveryNote: v.optional(v.string()) },
   handler: async (ctx, a) => {
     const me = await requireRole(ctx, ['community'], 'Only community members can redeem rewards.');
+    await assertNotRestricted(ctx, me._id, 'redeem rewards');
     await rateLimit(ctx, `redeem:${me._id}`, 10, 3600_000);
     const r = await ctx.db.get(a.rewardId);
     if (!r) fail('Reward not found.');
@@ -314,6 +316,7 @@ export const decide = mutation({
     const reward = await ctx.db.get(r.rewardId);
     if (!reward) fail('Reward not found.');
     if (a.approve) {
+      if (await activeSanction(ctx, r.userId)) fail('This member is currently suspended. Approve the request after the suspension ends, or reject it with a reason.');
       if ((reward.inventory ?? 0) <= 0) fail('No stock left for this reward. Add inventory or reject the request.');
       await ctx.db.patch(reward._id, { inventory: (reward.inventory ?? 0) - 1, updatedAt: Date.now() });
     }
@@ -331,6 +334,7 @@ export const fulfil = mutation({
     if (!r) fail('Request not found.');
     if (r.demo !== !!admin.isDemo) fail('Demo and real requests are handled separately.');
     if (r.status !== 'approved') fail('Only approved requests can be marked fulfilled.');
+    if (await activeSanction(ctx, r.userId)) fail('This member is currently suspended. Unfulfilled rewards are held until the suspension ends.');
     const note = a.note.trim().slice(0, 400);
     if (note.length < 5) fail('Record how the reward was delivered (e.g. courier reference or hand-over date).');
     await ctx.db.patch(a.id, { status: 'fulfilled', fulfilledAt: Date.now(), fulfilledBy: admin._id, fulfilmentNote: note });

@@ -145,11 +145,16 @@ export interface Complaint {
   locationAccuracy?: number | null;
   district?: string | null;
   location?: ComplaintLocation | null;
-  moderation?: 'pending' | 'genuine' | 'rejected';
+  moderation?: Moderation;
   moderationNote?: string | null;
+  duplicateOf?: string | null;
+  /** Automated review signals; only sent to moderators. */
+  reviewFlags?: string[];
   evidenceAccepted?: boolean;
   caseEvidence?: CaseEvidence[];
 }
+
+export type Moderation = 'pending' | 'genuine' | 'duplicate' | 'insufficient' | 'false' | 'spam' | 'rejected';
 
 export interface CaseEvidence {
   id: string;

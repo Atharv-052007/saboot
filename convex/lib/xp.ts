@@ -132,6 +132,10 @@ export async function awardXp(ctx: MutationCtx, a: Award): Promise<boolean> {
   if (await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', a.key)).first()) return false;
   const u = await ctx.db.get(a.userId);
   if (!u || (u.role ?? 'community') !== 'community' || u.accountStatus === 'suspended') return false;
+  // Suspended members earn no XP. The event is not recorded, so nothing is credited retroactively.
+  const now = Date.now();
+  const sanctions = await ctx.db.query('sanctions').withIndex('by_user', (q) => q.eq('userId', a.userId)).collect();
+  if (sanctions.some((s) => s.status === 'active' && s.kind !== 'warning' && (s.endsAt === undefined || s.endsAt > now))) return false;
   const before = await ledger(ctx, a.userId);
   const xp = AMOUNT[a.activity];
   await ctx.db.insert('xpEvents', {
@@ -215,7 +219,9 @@ export async function computeXp(ctx: QueryCtx, user: Doc<'users'>): Promise<XpSu
   const claims = await ctx.db.query('redemptions').withIndex('by_user', (q) => q.eq('userId', user._id)).take(1000);
   const charged = claims.filter((r) => r.status !== 'rejected').reduce((s, r) => s + r.xpCharged, 0);
   const got = unlocked(l);
-  const holdReason = user.accountStatus === 'suspended' ? 'Account suspended.' : user.rewardsHold ? user.rewardsHoldReason || 'Account under review.' : null;
+  const nowMs = Date.now();
+  const suspended = (await ctx.db.query('sanctions').withIndex('by_user', (q) => q.eq('userId', user._id)).collect()).find((s) => s.status === 'active' && s.kind !== 'warning' && (s.endsAt === undefined || s.endsAt > nowMs));
+  const holdReason = user.accountStatus === 'suspended' ? 'Account suspended.' : suspended ? `Suspended${suspended.endsAt ? ` until ${new Date(suspended.endsAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })}` : ' pending review'}: redemptions are paused.` : user.rewardsHold ? user.rewardsHoldReason || 'Account under review.' : null;
   return {
     total: l.total, balance: Math.max(0, l.total - charged), charged, month, breakdown, level: levelFor(l.total),
     achievements: ACHIEVEMENTS.map((a) => ({ ...a, unlocked: got.has(a.id) })), eligible: !holdReason, holdReason,

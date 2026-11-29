@@ -65,7 +65,7 @@ async function guarded<T>(key: string, fn: () => Promise<T>): Promise<Result<T>>
   }
 }
 
-type Purpose = 'report' | 'repair' | 'demo' | 'case';
+type Purpose = 'report' | 'repair' | 'demo' | 'case' | 'appeal';
 
 /** Uploads a processed photo to Convex storage and registers its fingerprints. */
 async function uploadPhoto(photo: Photo, purpose: Purpose): Promise<Id<'photos'>> {
@@ -159,9 +159,27 @@ export function escalate(code: string, reason: string): Promise<Result<number>> 
   return guarded(`esc:${code}`, () => convex.mutation(api.escalation.escalate, { code, reason }));
 }
 
-export function moderateComplaint(code: string, decision: 'genuine' | 'rejected', evidenceUseful: boolean, note: string): Promise<Result<null>> {
-  return guarded(`mod:${code}`, () => convex.mutation(api.moderation.moderateComplaint, { code, decision, evidenceUseful, note }));
+export type ModerationDecision = 'genuine' | 'duplicate' | 'insufficient' | 'false' | 'spam' | 'rejected';
+
+export function moderateComplaint(code: string, decision: ModerationDecision, evidenceUseful: boolean, note: string, duplicateOf?: string): Promise<Result<null>> {
+  return guarded(`mod:${code}`, () => convex.mutation(api.moderation.moderateComplaint, { code, decision, evidenceUseful, note, duplicateOf: duplicateOf || undefined }));
 }
+
+// ---------- abuse prevention ----------
+export function submitAppeal(target: { offenceId?: string; sanctionId?: string }, explanation: string, photo: Photo | null): Promise<Result<unknown>> {
+  return guarded('appeal', async () => {
+    const photoId = photo ? await uploadPhoto(photo, 'appeal') : undefined;
+    return convex.mutation(api.abuse.submitAppeal, { offenceId: target.offenceId as Id<'offences'> | undefined, sanctionId: target.sanctionId as Id<'sanctions'> | undefined, explanation, photoId });
+  });
+}
+export const abuseAdmin = {
+  warn: (userId: string, reason: string) => guarded(`warn:${userId}`, () => convex.mutation(api.abuse.issueWarning, { userId: userId as Id<'users'>, reason })),
+  suspend: (userId: string, days: number, reason: string) => guarded(`susp:${userId}`, () => convex.mutation(api.abuse.suspend, { userId: userId as Id<'users'>, days, reason })),
+  extend: (sanctionId: string, days: number, reason: string) => guarded(`ext:${sanctionId}`, () => convex.mutation(api.abuse.extendSuspension, { sanctionId: sanctionId as Id<'sanctions'>, days, reason })),
+  reinstate: (userId: string, reason: string) => guarded(`rein:${userId}`, () => convex.mutation(api.abuse.reinstate, { userId: userId as Id<'users'>, reason })),
+  reviewAppeal: (id: string, decision: 'under_review' | 'approved' | 'rejected', note: string) => guarded(`appeal:${id}`, () => convex.mutation(api.abuse.reviewAppeal, { id: id as Id<'appeals'>, decision, note })),
+  setPolicy: (steps: { offence: number; penalty: 'warning' | 'suspension' | 'permanent_review'; days: number }[], reason: string) => guarded('policy', () => convex.mutation(api.abuse.setPolicy, { steps, reason })),
+};
 
 export function markExplanationHelpful(verificationId: string): Promise<Result<null>> {
   return guarded(`help:${verificationId}`, () => convex.mutation(api.moderation.markExplanationHelpful, { verificationId: verificationId as Id<'verifications'> }));

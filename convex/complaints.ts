@@ -6,6 +6,7 @@ import { pointInGeometry, validCoords, type Geometry } from '../src/services/geo
 import maharashtra from '../src/data/maharashtra.json';
 import { AUTHORITY_TRANSITIONS } from './lib/verificationEngine';
 import { assertSameScope, audit, clean, complaintByCode, fail, nextCounter, rateLimit, requireRole, transition } from './lib/permissions';
+import { assertNotRestricted, detectSignals } from './lib/abuse';
 
 const HOUR = 3600_000;
 
@@ -26,6 +27,7 @@ export const create = mutation({
   },
   handler: async (ctx, a) => {
     const u = await requireRole(ctx, ['community'], 'Only community members can report issues.');
+    await assertNotRestricted(ctx, u._id, 'submit new complaints');
     await rateLimit(ctx, `report:${u._id}`, 10, HOUR);
 
     const title = clean(a.title, 90);
@@ -62,6 +64,7 @@ export const create = mutation({
       : { selectedAt: now, source: 'map' as const };
 
     const code = `SB-${await nextCounter(ctx, 'complaintCode', 2001)}`;
+    const reviewFlags = await detectSignals(ctx, u._id, { title, description, category: a.category, latitude: lat, longitude: lng, photoId: a.photoId });
     const id = await ctx.db.insert('complaints', {
       code,
       title,
@@ -82,6 +85,7 @@ export const create = mutation({
       department: DEPARTMENT_FOR[a.category],
       slaHours: SLA_HOURS[a.category],
       demo: !!u.isDemo,
+      reviewFlags: reviewFlags.length ? reviewFlags : undefined,
       createdAt: now,
       updatedAt: now,
     });

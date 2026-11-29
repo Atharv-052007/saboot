@@ -2,9 +2,10 @@ import { v } from 'convex/values';
 import { mutation } from './_generated/server';
 import { vVote } from './lib/validators';
 import { computeVerdict, VOTES_REQUIRED } from './lib/verificationEngine';
-import { assertSameScope, audit, complaintByCode, fail, latestEvidence, rateLimit, requireRole, transition } from './lib/permissions';
+import { assertCanVerifyScope, audit, complaintByCode, fail, latestEvidence, rateLimit, requireRole, transition } from './lib/permissions';
 import type { Verification } from '../src/types';
 import { awardXp } from './lib/xp';
+import { assertNotRestricted } from './lib/abuse';
 
 /**
  * Records one independent verification and recomputes the verdict atomically.
@@ -14,9 +15,10 @@ import { awardXp } from './lib/xp';
 export const submit = mutation({
   args: { code: v.string(), vote: vVote, comment: v.string() },
   handler: async (ctx, a) => {
-    const u = await requireRole(ctx, ['community'], 'Only community members can verify repairs. Authority and admin accounts cannot vote.');
+    const u = await requireRole(ctx, ['community'], 'Only community members can verify repairs. Admin and department accounts cannot vote; sign in with a community account to verify.');
+    await assertNotRestricted(ctx, u._id, 'submit verification votes');
     const c = await complaintByCode(ctx, a.code);
-    assertSameScope(u, c);
+    assertCanVerifyScope(u, c);
     const ev = await latestEvidence(ctx, c._id);
     if (!ev || c.status !== 'PENDING_VERIFICATION') fail('This complaint is not awaiting community verification.');
     if (c.reporterId === u._id) fail('You reported this complaint, so your verification would not be independent.');
@@ -39,7 +41,9 @@ export const submit = mutation({
     if (verdict.status !== c.status)
       await transition(ctx, c, verdict.status, 'system', `Verdict: ${verdict.reason}`, verdict.status === 'VERIFIED_FIXED' ? { verifiedAt: now } : {});
     // Equal XP for Fixed and Not fixed, so the vote itself is never incentivised.
-    await awardXp(ctx, { userId: u._id, key: `verify:${ev._id}:${u._id}`, activity: 'verification', reason: `Independent verification of ${c.code} (round ${ev.round}).`, complaint: c, actorId: 'system', at: now });
+    // Real accounts verifying demonstration records earn no XP, so demo data cannot be farmed.
+    if (!c.demo || u.isDemo)
+      await awardXp(ctx, { userId: u._id, key: `verify:${ev._id}:${u._id}`, activity: 'verification', reason: `Independent verification of ${c.code} (round ${ev.round}).`, complaint: c, actorId: 'system', at: now });
     // The repair bonus follows only the engine's Verified Fixed verdict, never Disputed or Not verified.
     if (verdict.status === 'VERIFIED_FIXED')
       await awardXp(ctx, { userId: c.reporterId, key: `fixed:${c._id}`, activity: 'repair_verified', reason: `${c.code} was independently verified as fixed.`, complaint: c, actorId: 'system', at: now });

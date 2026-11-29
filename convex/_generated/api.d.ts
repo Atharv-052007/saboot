@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as abuse from "../abuse.js";
 import type * as auth from "../auth.js";
 import type * as complaints from "../complaints.js";
 import type * as crons from "../crons.js";
@@ -16,6 +17,7 @@ import type * as demo from "../demo.js";
 import type * as escalation from "../escalation.js";
 import type * as evidence from "../evidence.js";
 import type * as http from "../http.js";
+import type * as lib_abuse from "../lib/abuse.js";
 import type * as lib_demoSpecs from "../lib/demoSpecs.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_validators from "../lib/validators.js";
@@ -36,6 +38,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  abuse: typeof abuse;
   auth: typeof auth;
   complaints: typeof complaints;
   crons: typeof crons;
@@ -44,6 +47,7 @@ declare const fullApi: ApiFromModules<{
   escalation: typeof escalation;
   evidence: typeof evidence;
   http: typeof http;
+  "lib/abuse": typeof lib_abuse;
   "lib/demoSpecs": typeof lib_demoSpecs;
   "lib/permissions": typeof lib_permissions;
   "lib/validators": typeof lib_validators;

@@ -21,7 +21,9 @@ export function votesForRound(c: Complaint, all: Verification[]): Verification[]
  */
 export function canVerify(c: Complaint, user: User | null, all: Verification[]): Result {
   if (!user) return { ok: false, error: 'Sign in as a community member to verify.' };
-  if (user.role !== 'community') return { ok: false, error: 'Only community members can verify repairs. Authority and admin accounts cannot vote.' };
+  if (user.role !== 'community') return { ok: false, error: `Only community members can verify repairs. ${user.role === 'admin' ? 'Admin accounts moderate' : 'Department accounts submit repairs'} but cannot vote; sign in with a community account to verify.` };
+  // Mirrors the server: demo identities (public password) can never vote on real complaints.
+  if (user.isDemo && !c.demo) return { ok: false, error: 'Demo accounts cannot verify real complaints. Sign in with your own community account.' };
   const ev = latestEvidence(c);
   if (!ev || c.status !== 'PENDING_VERIFICATION') return { ok: false, error: 'This complaint is not awaiting community verification.' };
   if (c.reporterId === user.id) return { ok: false, error: 'You reported this complaint, so your verification would not be independent.' };

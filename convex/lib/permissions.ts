@@ -40,6 +40,14 @@ export function assertSameScope(user: AppUser, complaint: Doc<'complaints'>) {
     fail(user.isDemo ? 'Demo accounts can only act on demo complaints.' : 'Demo complaints can only be changed by demo accounts.');
 }
 
+/**
+ * Verification scope. Demo accounts (public password) must never influence real verdicts, but real
+ * community members may verify demonstration records. Location, district or assignment are not required.
+ */
+export function assertCanVerifyScope(user: AppUser, complaint: Doc<'complaints'>) {
+  if (user.isDemo && !complaint.demo) fail('Demo accounts cannot verify real complaints. Sign in with your own community account.');
+}
+
 export async function complaintByCode(ctx: QueryCtx, code: string): Promise<Doc<'complaints'>> {
   const c = await ctx.db.query('complaints').withIndex('by_code', (q) => q.eq('code', code)).unique();
   if (!c) fail('Complaint not found.');

@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { authTables } from '@convex-dev/auth/server';
-import { vArea, vCategory, vChampionCategory, vCheck, vLocation, vPhotoPurpose, vRedemptionStatus, vRewardKind, vRole, vStatus, vVote, vXpActivity } from './lib/validators';
+import { vArea, vModeration, vCategory, vChampionCategory, vCheck, vLocation, vPhotoPurpose, vRedemptionStatus, vRewardKind, vRole, vStatus, vVote, vXpActivity, vPenalty } from './lib/validators';
 
 export default defineSchema({
   ...authTables,
@@ -52,7 +52,11 @@ export default defineSchema({
     slaHours: v.number(),
     verifiedAt: v.optional(v.number()),
     /** Moderation: a complaint earns reporter XP only once marked genuine. */
-    moderation: v.optional(v.union(v.literal('pending'), v.literal('genuine'), v.literal('rejected'))),
+    moderation: v.optional(vModeration),
+    /** Automated signals. They only queue the complaint for human review. */
+    reviewFlags: v.optional(v.array(v.string())),
+    /** Code of the original complaint when classified as a duplicate. */
+    duplicateOf: v.optional(v.string()),
     moderatedBy: v.optional(v.union(v.id('users'), v.literal('system'))),
     moderatedAt: v.optional(v.number()),
     moderationNote: v.optional(v.string()),
@@ -133,13 +137,16 @@ export default defineSchema({
     actorId: v.union(v.id('users'), v.literal('system')),
     action: v.string(),
     complaintId: v.optional(v.id('complaints')),
+    /** Subject account for account-level actions (offences, sanctions, appeals). */
+    userId: v.optional(v.id('users')),
     previousState: v.optional(vStatus),
     newState: v.optional(vStatus),
     note: v.string(),
     at: v.number(),
   })
     .index('by_complaint', ['complaintId'])
-    .index('by_action', ['action']),
+    .index('by_action', ['action'])
+    .index('by_user', ['userId']),
 
   feedback: defineTable({ userId: v.id('users'), helpful: v.boolean(), at: v.number() }).index('by_user', ['userId']),
 
@@ -224,7 +231,7 @@ export default defineSchema({
 
   notifications: defineTable({
     userId: v.id('users'),
-    kind: v.union(v.literal('xp'), v.literal('level'), v.literal('milestone'), v.literal('achievement')),
+    kind: v.union(v.literal('xp'), v.literal('level'), v.literal('milestone'), v.literal('achievement'), v.literal('account')),
     title: v.string(),
     body: v.string(),
     read: v.boolean(),
@@ -256,6 +263,68 @@ export default defineSchema({
     approvedAt: v.number(),
     demo: v.boolean(),
   }).index('by_month', ['month']),
+
+  // ---------- abuse prevention ----------
+  /** Admin-configurable progressive penalty ladder (single row). */
+  penaltyPolicy: defineTable({
+    steps: v.array(v.object({ offence: v.number(), penalty: vPenalty, days: v.number() })),
+    updatedBy: v.id('users'),
+    updatedAt: v.number(),
+  }),
+
+  /** One row per confirmed fake report. Overturned rows are kept for history and stop counting. */
+  offences: defineTable({
+    userId: v.id('users'),
+    complaintId: v.id('complaints'),
+    complaintCode: v.string(),
+    classification: v.union(v.literal('false'), v.literal('spam')),
+    number: v.number(),
+    reason: v.string(),
+    penalty: vPenalty,
+    byAdmin: v.id('users'),
+    at: v.number(),
+    status: v.union(v.literal('active'), v.literal('overturned')),
+    reversedXp: v.array(v.object({ base: v.string(), activity: vXpActivity })),
+    prevModeration: v.optional(v.string()),
+    prevEvidenceAccepted: v.optional(v.boolean()),
+    overturnedAt: v.optional(v.number()),
+    overturnedBy: v.optional(v.id('users')),
+    overturnReason: v.optional(v.string()),
+  })
+    .index('by_user', ['userId'])
+    .index('by_complaint', ['complaintId']),
+
+  /** Warnings and time-limited suspensions. Expiry is checked against the server clock on every action. */
+  sanctions: defineTable({
+    userId: v.id('users'),
+    kind: vPenalty,
+    offenceId: v.optional(v.id('offences')),
+    reason: v.string(),
+    startsAt: v.number(),
+    endsAt: v.optional(v.number()),
+    byAdmin: v.id('users'),
+    status: v.union(v.literal('active'), v.literal('lifted')),
+    liftedAt: v.optional(v.number()),
+    liftedBy: v.optional(v.id('users')),
+    history: v.array(v.object({ at: v.number(), by: v.id('users'), action: v.string(), note: v.string() })),
+  })
+    .index('by_user', ['userId'])
+    .index('by_offence', ['offenceId']),
+
+  appeals: defineTable({
+    userId: v.id('users'),
+    offenceId: v.optional(v.id('offences')),
+    sanctionId: v.optional(v.id('sanctions')),
+    explanation: v.string(),
+    photoId: v.optional(v.id('photos')),
+    status: v.union(v.literal('pending'), v.literal('under_review'), v.literal('approved'), v.literal('rejected')),
+    reviewedBy: v.optional(v.id('users')),
+    reviewedAt: v.optional(v.number()),
+    decisionNote: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_status', ['status']),
 
   rateLimits: defineTable({ key: v.string(), windowStart: v.number(), count: v.number() }).index('by_key', ['key']),
 });

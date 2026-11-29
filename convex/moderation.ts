@@ -2,31 +2,58 @@ import { v } from 'convex/values';
 import { mutation } from './_generated/server';
 import { assertSameScope, audit, complaintByCode, fail, rateLimit, requireRole } from './lib/permissions';
 import { awardXp, reawardKey, reverseXp } from './lib/xp';
+import { assertNotRestricted, isFake, overturnOffence, recordOffence } from './lib/abuse';
+
+const LABELS = { genuine: 'genuine', duplicate: 'a duplicate', insufficient: 'insufficient evidence', false: 'false or misleading', spam: 'spam', rejected: 'not genuine' } as const;
 
 /**
- * Marks a complaint genuine or not genuine. Moderators are admins or the responsible department.
- * XP is credited only here, never on submission. Changing a decision records reversal entries.
+ * Classifies a complaint. Moderators are admins or the responsible department; only admins can confirm a
+ * complaint is false/misleading or spam, which is the only outcome that counts as an offence.
+ * Duplicate, insufficient evidence and rejected never penalise the reporter.
+ * XP is credited only for Genuine. Changing a decision records reversal entries.
  */
 export const moderateComplaint = mutation({
-  args: { code: v.string(), decision: v.union(v.literal('genuine'), v.literal('rejected')), evidenceUseful: v.boolean(), note: v.string() },
+  args: {
+    code: v.string(),
+    decision: v.union(v.literal('genuine'), v.literal('duplicate'), v.literal('insufficient'), v.literal('false'), v.literal('spam'), v.literal('rejected')),
+    evidenceUseful: v.boolean(),
+    note: v.string(),
+    duplicateOf: v.optional(v.string()),
+  },
   handler: async (ctx, a) => {
     const u = await requireRole(ctx, ['admin', 'authority'], 'Only admins or the responsible department can moderate complaints.');
     const c = await complaintByCode(ctx, a.code);
     assertSameScope(u, c);
     if (u.role === 'authority' && c.department !== u.affiliation) fail(`This complaint belongs to ${c.department}.`);
     if (c.reporterId === u._id) fail('You cannot moderate your own complaint.');
+    const fake = isFake(a.decision);
+    if (fake && u.role !== 'admin') fail('Only an admin moderator can confirm that a report is false, misleading or spam.');
+    if ((fake || isFake(c.moderation)) && u.role !== 'admin') fail('Only an admin can change a complaint confirmed as fake.');
     const note = a.note.trim().slice(0, 300);
-    if (a.decision === 'rejected' && note.length < 5) fail('Give a reason for marking the complaint as not genuine.');
+    if (a.decision !== 'genuine' && note.length < 5) fail('Give a reason for this classification.');
+    if (fake && note.length < 15) fail('Confirming a fake report penalises the reporter. Record the evidence of intentional misuse (at least 15 characters).');
+    let duplicateOf: string | undefined;
+    if (a.decision === 'duplicate' && a.duplicateOf?.trim()) {
+      const orig = await complaintByCode(ctx, a.duplicateOf.trim().toUpperCase());
+      if (orig._id === c._id) fail('A complaint cannot duplicate itself.');
+      duplicateOf = orig.code;
+    }
     const hasEvidence = !!c.beforePhotoId && c.latitude !== undefined && c.longitude !== undefined;
     if (a.decision === 'genuine' && a.evidenceUseful && !hasEvidence) fail('This complaint has no photo and map location to accept as evidence.');
     await rateLimit(ctx, `moderate:${u._id}`, 200, 3600_000);
 
     const now = Date.now();
+    const prev = { moderation: c.moderation, evidenceAccepted: c.evidenceAccepted };
     const evidenceAccepted = a.decision === 'genuine' && a.evidenceUseful;
-    await ctx.db.patch(c._id, { moderation: a.decision, moderatedBy: u._id, moderatedAt: now, moderationNote: note || undefined, evidenceAccepted, updatedAt: now });
-    await audit(ctx, { actorId: u._id, action: 'complaint_moderated', complaintId: c._id, note: `Marked ${a.decision === 'genuine' ? 'genuine' : 'not genuine'}${evidenceAccepted ? ', evidence accepted' : ''}${note ? `: ${note}` : ''}` });
+    await ctx.db.patch(c._id, { moderation: a.decision, moderatedBy: u._id, moderatedAt: now, moderationNote: note || undefined, evidenceAccepted, duplicateOf, updatedAt: now });
+    await audit(ctx, { actorId: u._id, action: 'complaint_moderated', complaintId: c._id, note: `Classified as ${LABELS[a.decision]}${evidenceAccepted ? ', evidence accepted' : ''}${duplicateOf ? ` of ${duplicateOf}` : ''}${note ? `: ${note}` : ''}` });
 
+    // Leaving a fake classification through re-moderation is an admin correction: undo the offence.
+    if (isFake(prev.moderation) && !fake)
+      for (const o of await ctx.db.query('offences').withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect())
+        if (o.status === 'active') await overturnOffence(ctx, o, u._id, `Reclassified as ${LABELS[a.decision]}: ${note || 'moderator correction'}`, false);
     const fresh = (await ctx.db.get(c._id))!;
+    if (fake && !isFake(prev.moderation)) await recordOffence(ctx, fresh, a.decision as 'false' | 'spam', note, u._id, prev);
     for (const [base, activity, wanted, why] of [
       [`genuine:${c._id}`, 'complaint_genuine', a.decision === 'genuine', `${c.code} was approved as a genuine complaint.`],
       [`evidence:${c._id}`, 'evidence_accepted', evidenceAccepted, `Photo and location evidence for ${c.code} was accepted.`],
@@ -75,6 +102,7 @@ export const submitCaseEvidence = mutation({
   args: { code: v.string(), note: v.string(), photoId: v.optional(v.id('photos')) },
   handler: async (ctx, a) => {
     const u = await requireRole(ctx, ['community'], 'Only community members can add case evidence.');
+    await assertNotRestricted(ctx, u._id, 'submit case evidence');
     const c = await complaintByCode(ctx, a.code);
     assertSameScope(u, c);
     if (c.status !== 'DISPUTED' && c.status !== 'NOT_VERIFIED') fail('Evidence can be added only while a closure is disputed or not verified.');

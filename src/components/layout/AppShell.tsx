@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AlertOctagon, ArrowUpRight, Award, Bell, ClipboardList, FilePlus2, Gauge, Gift, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
+import { AlertOctagon, ArrowUpRight, Award, Bell, ClipboardList, FilePlus2, Gauge, Gift, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldAlert, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuthActions } from '@convex-dev/auth/react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
@@ -31,7 +31,8 @@ const NAV: { group: string; items: Item[] }[] = [
       { to: '/app/night-walk', label: 'Night-walk audit', icon: <MoonStar className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
     ],
   },
-  { group: 'Platform', items: [{ to: '/app/users', label: 'Users & roles', icon: <Users className="w-4 h-4" />, roles: ['admin'] }, { to: '/app/rewards-admin', label: 'Rewards management', icon: <Gift className="w-4 h-4" />, roles: ['admin'] }] },
+  { group: 'Platform', items: [{ to: '/app/users', label: 'Users & roles', icon: <Users className="w-4 h-4" />, roles: ['admin'] }, { to: '/app/abuse', label: 'Abuse management', icon: <ShieldAlert className="w-4 h-4" />, roles: ['admin'] }, { to: '/app/rewards-admin', label: 'Rewards management', icon: <Gift className="w-4 h-4" />, roles: ['admin'] }] },
+  { group: 'Account', items: [{ to: '/app/standing', label: 'Account standing', icon: <ShieldCheck className="w-4 h-4" />, roles: ['community'] }] },
 ];
 
 const ROLE_LABEL: Record<Role, string> = { community: 'Community member', authority: 'Authority', admin: 'Platform admin' };

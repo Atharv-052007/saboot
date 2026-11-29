@@ -35,7 +35,14 @@ export const vLocation = v.object({
 
 export const vVote = v.union(v.literal('FIXED'), v.literal('NOT_FIXED'));
 
-export const vPhotoPurpose = v.union(v.literal('report'), v.literal('repair'), v.literal('demo'), v.literal('case'));
+export const vPhotoPurpose = v.union(v.literal('report'), v.literal('repair'), v.literal('demo'), v.literal('case'), v.literal('appeal'));
+
+/** 'rejected' is kept for existing records; 'false' and 'spam' are the only classifications that count as offences. */
+export const vModeration = v.union(
+  v.literal('pending'), v.literal('genuine'), v.literal('duplicate'), v.literal('insufficient'),
+  v.literal('false'), v.literal('spam'), v.literal('rejected'),
+);
+export const vPenalty = v.union(v.literal('warning'), v.literal('suspension'), v.literal('permanent_review'));
 
 export const vXpActivity = v.union(
   v.literal('complaint_genuine'),

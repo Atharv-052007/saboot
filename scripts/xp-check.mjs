@@ -60,6 +60,9 @@ check('2b. Complaint marked not genuine awards 0 XP', xp('u_asha') === before);
 check('2c. Reporter cannot moderate (community role)', !run('moderation:moderateComplaint', { code: newCode, decision: 'genuine', evidenceUseful: false, note: '' }, 'u_asha').ok);
 
 // 3. Evidence once (real scope: SB-2002 has a photo and a map pin).
+// Start from a known state; earlier runs leave SB-2002 approved.
+run('moderation:moderateComplaint', { code: 'SB-2002', decision: 'rejected', evidenceUseful: false, note: 'Test reset' }, 'qa_admin');
+const reversalsBefore = wallet('qa_tester').transactions.filter((x) => x.complaintCode === 'SB-2002' && x.reversal).length;
 before = xp('qa_tester');
 run('moderation:moderateComplaint', { code: 'SB-2002', decision: 'genuine', evidenceUseful: true, note: '' }, 'qa_admin');
 const afterFirst = xp('qa_tester');
@@ -69,7 +72,7 @@ run('moderation:moderateComplaint', { code: 'SB-2002', decision: 'rejected', evi
 const afterReject = xp('qa_tester');
 run('moderation:moderateComplaint', { code: 'SB-2002', decision: 'genuine', evidenceUseful: true, note: '' }, 'qa_admin');
 const t = wallet('qa_tester').transactions.filter((x) => x.complaintCode === 'SB-2002');
-check('3b. Correction is a reversal entry; re-approval credits again', afterReject === before && xp('qa_tester') === afterFirst && t.filter((x) => x.reversal).length === 2, `entries ${t.map((x) => x.xp).join(',')}`);
+check('3b. Correction is a reversal entry; re-approval credits again', afterReject === before && xp('qa_tester') === afterFirst && t.filter((x) => x.reversal).length - reversalsBefore === 2, `entries ${t.map((x) => x.xp).join(',')}`);
 
 // 4-7, 9. Verification XP on a disputed round (SB-1003, reporter Sana).
 const photoA = await upload('u_pmc_roads', 'pothole-fixed.jpg', 'repair');

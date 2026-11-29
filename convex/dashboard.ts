@@ -96,6 +96,8 @@ export const snapshot = query({
           : null,
         moderation: c.moderation ?? 'pending',
         moderationNote: c.moderationNote ?? null,
+        duplicateOf: c.duplicateOf ?? null,
+        reviewFlags: viewer?.role === 'admin' || (viewer?.role === 'authority' && viewer.affiliation === c.department) ? c.reviewFlags ?? [] : [],
         evidenceAccepted: !!c.evidenceAccepted,
         caseEvidence: cases.map((ce) => ({ id: ce._id, userId: actor(ce.userId), note: ce.note, photoId: ce.photoId ?? null, status: ce.status, reviewNote: ce.reviewNote ?? null, at: iso(ce.at) })),
       });

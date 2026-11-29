@@ -1,52 +1,88 @@
 import { useState } from 'react';
 import { BadgeCheck, CircleSlash, FileSearch, ShieldQuestion, Sparkles } from 'lucide-react';
 import type { Complaint, Photo, User } from '../../types';
-import { moderateComplaint, reviewCaseEvidence, submitCaseEvidence, useStore } from '../../store';
+import { moderateComplaint, reviewCaseEvidence, submitCaseEvidence, useStore, type ModerationDecision } from '../../store';
 import { PhotoUpload } from '../evidence/PhotoUpload';
 import { PhotoFrame } from '../evidence/EvidencePanel';
 import { displayName } from '../verification/VerificationPanel';
 import { Notice, SectionTitle, Spinner, useToast } from '../common/ui';
 import { cx, fmtDate } from '../../utils/format';
 
-const LABEL = { pending: 'Awaiting moderation', genuine: 'Approved as genuine', rejected: 'Not genuine' } as const;
+const LABEL = {
+  pending: 'Pending review', genuine: 'Genuine', duplicate: 'Duplicate', insufficient: 'Insufficient evidence',
+  false: 'False / misleading (confirmed)', spam: 'Spam (confirmed)', rejected: 'Rejected',
+} as const;
+const BAD = new Set(['false', 'spam', 'rejected']);
 
 /** Moderation status for everyone; decision controls for admins and the responsible department. */
 export function ModerationCard({ c, user }: { c: Complaint; user: User }) {
   const toast = useToast();
   const status = c.moderation ?? 'pending';
   const canModerate = (user.role === 'admin' || (user.role === 'authority' && user.affiliation === c.department)) && c.reporterId !== user.id && !!user.isDemo === c.demo;
+  const isAdmin = user.role === 'admin';
   const hasEvidence = !!c.beforePhotoId && c.latitude != null && c.longitude != null;
   const [useful, setUseful] = useState(hasEvidence);
   const [note, setNote] = useState('');
+  const [dupOf, setDupOf] = useState('');
   const [busy, setBusy] = useState(false);
-  async function decide(d: 'genuine' | 'rejected') {
+  const [confirmFake, setConfirmFake] = useState<'false' | 'spam' | null>(null);
+  async function decide(d: ModerationDecision) {
     setBusy(true);
-    const r = await moderateComplaint(c.id, d, d === 'genuine' && useful, note);
+    const r = await moderateComplaint(c.id, d, d === 'genuine' && useful, note, d === 'duplicate' ? dupOf : undefined);
     setBusy(false);
+    setConfirmFake(null);
     if (!r.ok) return toast('bad', r.error);
     setNote('');
-    toast('ok', d === 'genuine' ? 'Marked genuine. The reporter has been credited.' : 'Marked not genuine.');
+    toast('ok', d === 'genuine' ? 'Marked genuine. The reporter has been credited.' : d === 'false' || d === 'spam' ? 'Fake report confirmed. The penalty policy was applied and the reporter notified.' : `Classified as ${LABEL[d].toLowerCase()}. No penalty applies.`);
   }
-  const icon = status === 'genuine' ? <BadgeCheck className="w-4 h-4 text-ok" /> : status === 'rejected' ? <CircleSlash className="w-4 h-4 text-bad" /> : <ShieldQuestion className="w-4 h-4 text-ink-3" />;
+  const icon = status === 'genuine' ? <BadgeCheck className="w-4 h-4 text-ok" /> : BAD.has(status) ? <CircleSlash className="w-4 h-4 text-bad" /> : <ShieldQuestion className="w-4 h-4 text-ink-3" />;
   return (
     <div className="card" data-testid="moderation-card">
       <SectionTitle>Moderation</SectionTitle>
       <div className="p-5 space-y-3">
-        <div className="flex items-center gap-2 text-[13px] font-medium" data-testid="moderation-status">{icon}{LABEL[status]}</div>
+        <div className="flex items-center gap-2 text-[13px] font-medium" data-testid="moderation-status">{icon}{LABEL[status]}{c.duplicateOf && <span className="text-ink-3 font-normal">of {c.duplicateOf}</span>}</div>
         {status === 'genuine' && <p className="text-[12.5px] text-ink-3">{c.evidenceAccepted ? 'Photo and location evidence accepted.' : 'Evidence not separately accepted.'}</p>}
         {c.moderationNote && <p className="text-[12.5px] text-ink-3">Note: {c.moderationNote}</p>}
+        {canModerate && !!c.reviewFlags?.length && (
+          <Notice tone="warn">
+            <p className="font-medium">Automated review signals</p>
+            <ul className="list-disc pl-4 space-y-0.5" data-testid="review-flags">{c.reviewFlags.map((f) => <li key={f}>{f}</li>)}</ul>
+            <p className="mt-1">Signals only flag a report for review. They are not evidence of misuse on their own.</p>
+          </Notice>
+        )}
         {canModerate && (
           <div className="border-t border-line pt-3 space-y-2.5">
             <label className={cx('flex items-center gap-2 text-[12.5px]', !hasEvidence && 'text-ink-4')}>
               <input type="checkbox" className="w-4 h-4 accent-[#1F4FFF]" checked={useful && hasEvidence} disabled={!hasEvidence} onChange={(e) => setUseful(e.target.checked)} data-testid="evidence-useful" />
               Photo and map location are useful evidence{!hasEvidence && ' (missing photo or pin)'}
             </label>
-            <input className="input" placeholder="Note (required when not genuine)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-            <div className="flex gap-2">
-              <button className="btn-primary flex-1" disabled={busy} onClick={() => decide('genuine')} data-testid="mark-genuine">{busy && <Spinner />}Mark genuine</button>
-              <button className="btn-secondary flex-1" disabled={busy} onClick={() => decide('rejected')} data-testid="mark-rejected">Not genuine</button>
+            <input className="input" placeholder="Reason (required for anything other than Genuine)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} data-testid="moderation-note" />
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-primary" disabled={busy} onClick={() => decide('genuine')} data-testid="mark-genuine">{busy && <Spinner />}Genuine</button>
+              <button className="btn-secondary" disabled={busy} onClick={() => decide('insufficient')} data-testid="mark-insufficient">Insufficient evidence</button>
+              <div className="col-span-2 flex gap-2">
+                <input className="input flex-1" placeholder="Original code, e.g. SB-1002 (optional)" value={dupOf} maxLength={12} onChange={(e) => setDupOf(e.target.value)} />
+                <button className="btn-secondary" disabled={busy} onClick={() => decide('duplicate')} data-testid="mark-duplicate">Duplicate</button>
+              </div>
+              <button className="btn-secondary col-span-2" disabled={busy} onClick={() => decide('rejected')} data-testid="mark-rejected">Reject (no penalty)</button>
             </div>
-            <p className="text-[11.5px] text-ink-4">The reporter earns XP only after approval. Changing a decision records a reversal; history is never edited.</p>
+            {isAdmin ? (
+              confirmFake ? (
+                <div className="rounded-lg border border-bad/40 bg-bad/5 p-3 space-y-2" data-testid="confirm-fake">
+                  <p className="text-[12.5px]">Confirm this report as <b>{confirmFake === 'spam' ? 'spam' : 'false or misleading'}</b>? This counts as an offence, reverses XP earned from it and applies the penalty policy. Use only with evidence of intentional misuse, not because it is unresolved, hard to verify or disputed.</p>
+                  <div className="flex gap-2">
+                    <button className="btn-secondary flex-1" onClick={() => setConfirmFake(null)}>Cancel</button>
+                    <button className="btn-primary flex-1 !bg-bad" disabled={busy} onClick={() => decide(confirmFake)} data-testid="confirm-fake-submit">{busy && <Spinner />}Confirm offence</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button className="btn-secondary flex-1 text-bad" disabled={busy} onClick={() => setConfirmFake('false')} data-testid="mark-false">False / misleading</button>
+                  <button className="btn-secondary flex-1 text-bad" disabled={busy} onClick={() => setConfirmFake('spam')} data-testid="mark-spam">Spam</button>
+                </div>
+              )
+            ) : <p className="text-[11.5px] text-ink-4">Only an admin moderator can confirm a report as false, misleading or spam.</p>}
+            <p className="text-[11.5px] text-ink-4">Duplicate, insufficient evidence and rejected never penalise the reporter. XP is earned only after Genuine; changes are recorded as reversals.</p>
           </div>
         )}
       </div>

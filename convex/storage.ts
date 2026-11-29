@@ -34,7 +34,7 @@ export const registerPhoto = mutation({
   },
   handler: async (ctx, a) => {
     const u = await requireUser(ctx);
-    const need = a.purpose === 'report' || a.purpose === 'case' ? 'community' : a.purpose === 'repair' ? 'authority' : 'admin';
+    const need = a.purpose === 'report' || a.purpose === 'case' || a.purpose === 'appeal' ? 'community' : a.purpose === 'repair' ? 'authority' : 'admin';
     if (u.role !== need) fail('Your role cannot upload this kind of photo.');
     const meta = await ctx.db.system.get(a.storageId);
     if (!meta) fail('The upload could not be found. Try again.');
