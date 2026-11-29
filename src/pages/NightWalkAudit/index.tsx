@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Crosshair, Info, MoonStar, ThumbsDown, ThumbsUp } from 'lucide-react';
 import type { Area, Category } from '../../types';
-import { AREAS, CATEGORIES } from '../../data/seed';
+import { CATEGORIES } from '../../data/seed';
 import { recordConfidence, useStore } from '../../store';
-import { areaInsights, corridorTable, EXPIRY_DAYS, isExpired } from '../../services/analytics/areas';
+import { areaInsights, areasOf, corridorTable, EXPIRY_DAYS, isExpired } from '../../services/analytics/areas';
 import { isUnresolved } from '../../services/verification/verdict';
 import { DemoTag, Notice, PageHeader, SectionTitle, Stat, StatusBadge, useToast } from '../../components/common/ui';
 import { cx } from '../../utils/format';
@@ -15,13 +15,13 @@ export function Corridors() {
   const max = Math.max(1, ...rows.map((r) => r.total));
   return (
     <>
-      <PageHeader eyebrow="Comparison" title="Corridor comparison" desc="Public-space complaints compared across Pune areas. Unresolved includes closures that failed or are disputed." actions={<DemoTag />} />
+      <PageHeader eyebrow="Comparison" title="Corridor comparison" desc="Public-space complaints compared across the areas residents have reported, anywhere in Maharashtra. Unresolved includes closures that failed or are disputed." actions={<DemoTag />} />
       <div className="card overflow-x-auto">
         <table className="table">
           <thead><tr><th>Area</th><th className="text-right">Reported</th><th className="text-right">Unresolved</th><th className="text-right">Verified repairs</th><th className="text-right">Disputed</th><th className="text-right hidden md:table-cell">Overdue</th><th className="w-[34%] hidden lg:table-cell">Breakdown</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.area}>
-              <td className="font-medium">{r.area}</td>
+              <td className="font-medium">{r.area}<div className="text-[11.5px] text-ink-3 font-normal">{r.district}</div></td>
               <td className="text-right tabular-nums">{r.total}</td>
               <td className="text-right tabular-nums text-accent font-medium">{r.unresolved}</td>
               <td className="text-right tabular-nums text-ok">{r.verified}</td>
@@ -53,7 +53,10 @@ const LIGHTING: Category[] = ['Streetlight', 'Unlit underpass', 'Harassment hots
 export function NightWalk() {
   const data = useStore((s) => s.data)!;
   const toast = useToast();
-  const [area, setArea] = useState<Area>('Kothrud');
+  // Heatmap columns: the most-reported areas, so the grid stays readable as coverage grows statewide.
+  const AREAS = areasOf(data.complaints).slice(0, 8);
+  const [picked, setArea] = useState<Area>('');
+  const area = picked || AREAS[0] || '';
   const [sending, setSending] = useState(false);
   const ins = areaInsights(data.complaints, area);
   const night = ins.unresolved.filter((c) => LIGHTING.includes(c.category));
@@ -98,7 +101,7 @@ export function NightWalk() {
 
       <div className="flex items-center gap-3 mt-6 mb-4">
         <label htmlFor="area" className="text-[13px] font-medium">Area</label>
-        <select id="area" className="input w-56" value={area} onChange={(e) => setArea(e.target.value as Area)}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+        <select id="area" className="input w-56" value={area} onChange={(e) => setArea(e.target.value)}>{areasOf(data.complaints).map((a) => <option key={a}>{a}</option>)}</select>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Active reports" value={ins.stats.total} />

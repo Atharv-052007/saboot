@@ -1,7 +1,9 @@
 import { v } from 'convex/values';
 import { mutation } from './_generated/server';
-import { vArea, vCategory, vStatus } from './lib/validators';
+import { vArea, vCategory, vLocation, vStatus } from './lib/validators';
 import { DEPARTMENT_FOR, SLA_HOURS } from '../src/data/catalog';
+import { pointInGeometry, validCoords, type Geometry } from '../src/services/geo/boundary';
+import maharashtra from '../src/data/maharashtra.json';
 import { AUTHORITY_TRANSITIONS } from './lib/verificationEngine';
 import { assertSameScope, audit, clean, complaintByCode, fail, nextCounter, rateLimit, requireRole, transition } from './lib/permissions';
 
@@ -20,6 +22,7 @@ export const create = mutation({
     latitude: v.optional(v.number()),
     longitude: v.optional(v.number()),
     locationAccuracy: v.optional(v.number()),
+    location: v.optional(vLocation),
   },
   handler: async (ctx, a) => {
     const u = await requireRole(ctx, ['community'], 'Only community members can report issues.');
@@ -41,8 +44,22 @@ export const create = mutation({
       if (p.attached) fail('This photo is already attached to a complaint.');
     }
 
-    const hasLoc = a.latitude !== undefined || a.longitude !== undefined;
-    if (hasLoc && !(a.latitude! >= -90 && a.latitude! <= 90 && a.longitude! >= -180 && a.longitude! <= 180)) fail('The location coordinates are invalid.');
+    if (!validCoords(a.latitude, a.longitude)) fail('Pin the exact location of the problem on the map.');
+    if (!pointInGeometry(a.latitude, a.longitude!, maharashtra as Geometry)) fail('The pinned location is outside Maharashtra. SABOOT currently accepts reports from Maharashtra only.');
+    const area = clean(a.area, 80);
+    if (area.length < 2) fail('The location needs an area or locality name.');
+    const opt = (s: string | undefined, max: number) => (s ? clean(s, max) || undefined : undefined);
+    // Harassment reports stay area-level: coordinates are coarsened to about 100 m and no street address is kept.
+    const lat = harassment ? Math.round(a.latitude * 1000) / 1000 : a.latitude;
+    const lng = harassment ? Math.round(a.longitude! * 1000) / 1000 : a.longitude!;
+    const loc = a.location;
+    const location = loc
+      ? {
+          district: opt(loc.district, 60), city: opt(loc.city, 80), taluka: opt(loc.taluka, 80), locality: opt(loc.locality, 80),
+          formattedAddress: harassment ? undefined : opt(loc.formattedAddress, 300),
+          selectedAt: Math.min(loc.selectedAt, now), source: loc.source,
+        }
+      : { selectedAt: now, source: 'map' as const };
 
     const code = `SB-${await nextCounter(ctx, 'complaintCode', 2001)}`;
     const id = await ctx.db.insert('complaints', {
@@ -50,11 +67,13 @@ export const create = mutation({
       title,
       description,
       category: a.category,
-      area: a.area,
+      area,
+      district: location.district,
       landmark: clean(a.landmark, 120),
-      latitude: hasLoc ? a.latitude : undefined,
-      longitude: hasLoc ? a.longitude : undefined,
-      locationAccuracy: hasLoc && a.locationAccuracy !== undefined ? Math.max(0, Math.round(a.locationAccuracy)) : undefined,
+      latitude: lat,
+      longitude: lng,
+      locationAccuracy: a.locationAccuracy !== undefined && !harassment ? Math.max(0, Math.round(a.locationAccuracy)) : undefined,
+      location,
       observedAt: a.observedAt,
       reporterId: u._id,
       anonymous: harassment || a.anonymous,

@@ -43,3 +43,13 @@
 .fade-up { animation: fadeUp 180ms ease-out; }
 @keyframes stamp { 0% { opacity: 0; transform: scale(1.12) rotate(-2deg); } 100% { opacity: 1; transform: scale(1) rotate(-2deg); } }
 .stamp-in { animation: stamp 260ms cubic-bezier(.2,.8,.2,1) both; }
+
+/* Map (Leaflet) styled to match SABOOT */
+.saboot-map { position: relative; z-index: 0; background: #f3f3f0; cursor: crosshair; font-family: inherit; }
+.saboot-map .leaflet-control-zoom { border: 1px solid #d9d9d4 !important; box-shadow: none !important; border-radius: 6px; overflow: hidden; }
+.saboot-map .leaflet-control-zoom a { color: #111418; width: 30px; height: 30px; line-height: 30px; }
+.saboot-map .leaflet-control-attribution { font-size: 10px; background: rgba(255,255,255,0.85); }
+.saboot-map .leaflet-marker-draggable { cursor: grab; }
+.saboot-pin { width: 28px; height: 38px; position: relative; filter: drop-shadow(0 2px 3px rgba(17,20,24,0.35)); }
+.saboot-pin::before { content: ''; position: absolute; left: 2px; top: 0; width: 24px; height: 24px; background: #1f4fff; border: 2px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); transform-origin: center; }
+.saboot-pin span { position: absolute; left: 10px; top: 8px; width: 8px; height: 8px; background: #fff; border-radius: 50%; }

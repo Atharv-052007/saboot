@@ -6,6 +6,7 @@ import { authorityUpdate, currentUser, escalate, submitEvidence, useStore } from
 import { AUTHORITY_TRANSITIONS, canEscalate, dueAt, isOverdue, latestEvidence } from '../../services/verification/verdict';
 import { escalationLetter } from '../../services/analytics/letter';
 import { EvidencePanel } from '../../components/evidence/EvidencePanel';
+import { LocationView } from '../../components/location/LocationView';
 import { PhotoUpload } from '../../components/evidence/PhotoUpload';
 import { VerificationPanel, displayName } from '../../components/verification/VerificationPanel';
 import { DemoTag, Modal, Notice, SectionTitle, Spinner, StatusBadge, useToast } from '../../components/common/ui';
@@ -169,7 +170,7 @@ export default function ComplaintDetail() {
           <div className="flex items-center gap-2 flex-wrap"><span className="mono text-ink-3">{c.id}</span><span className="text-ink-4">·</span><span className="text-[12px] text-ink-3">{c.category}</span>{c.demo && <DemoTag />}</div>
           <h1 className="text-[22px] font-semibold leading-tight mt-1.5">{c.title}</h1>
           <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[13px] text-ink-3">
-            <span className="inline-flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" />{c.landmark ? `${c.landmark}, ` : ''}{c.area}</span>
+            <span className="inline-flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" />{c.landmark ? `${c.landmark}, ` : ''}{c.area}{c.district && c.district !== c.area ? `, ${c.district}` : ''}</span>
             {c.latitude != null && c.longitude != null && (
               <a className="inline-flex items-center gap-1.5 link" href={`https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=18/${c.latitude}/${c.longitude}`} target="_blank" rel="noopener noreferrer" data-testid="coords-link">
                 <span className="mono">{c.latitude.toFixed(5)}, {c.longitude.toFixed(5)}</span>{c.locationAccuracy != null && <span className="text-ink-4">±{c.locationAccuracy} m</span>}
@@ -193,6 +194,7 @@ export default function ComplaintDetail() {
               <div><div className="text-ink-3">Submitted</div><div>{fmtDate(c.createdAt, true)}</div></div>
             </div>
           </div>
+          <LocationView c={c} />
           <EvidencePanel complaint={c} evidence={ev} photos={data.photos} />
           <div className="card">
             <SectionTitle>Timeline</SectionTitle>

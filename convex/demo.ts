@@ -104,7 +104,7 @@ export const reset = mutation({
       const createdAt = at(s.daysAgo, 0);
       const before = s.before ? photoFor[s.before] : undefined;
       const cid = await ctx.db.insert('complaints', {
-        code: s.code, title: s.title, description: s.description, category: s.category, area: s.area, landmark: s.landmark,
+        code: s.code, title: s.title, description: s.description, category: s.category, area: s.area, district: 'Pune', landmark: s.landmark,
         observedAt: at(s.daysAgo, -3), reporterId: users[s.reporter], anonymous: !!s.anonymous, beforePhotoId: before,
         status: 'REPORTED', department: dept, slaHours: SLA_HOURS[s.category], demo: true, createdAt, updatedAt: createdAt,
       });

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Id } from '../../convex/_generated/dataModel';
 import { api } from '../../convex/_generated/api';
-import type { AppData, Area, Category, Photo, Result, Status, User, Vote } from '../types';
+import type { AppData, Category, Photo, Result, Status, User, Vote } from '../types';
+import { areaLabel, type PinnedLocation } from '../services/geo/pin';
 import { convex, errorMessage } from '../lib/convex';
 import { dataUrlToBlob, processUrl } from '../services/hashing/image';
 import { DEMO_PHOTOS } from '../data/seed';
@@ -86,22 +87,16 @@ async function uploadPhoto(photo: Photo, purpose: Purpose): Promise<Id<'photos'>
 }
 
 // ---------- complaints ----------
-export interface GeoPoint {
-  latitude: number;
-  longitude: number;
-  accuracy: number;
-}
-
 export interface NewComplaint {
   title: string;
   category: Category;
   description: string;
-  area: Area;
   landmark: string;
   observedAt: string;
   anonymous: boolean;
   photo: Photo | null;
-  location?: GeoPoint | null;
+  /** Confirmed incident pin from the map. */
+  pin: PinnedLocation | null;
 }
 
 /** Instant form feedback. The server applies the same rules again. */
@@ -110,7 +105,7 @@ export function validateNewComplaint(f: NewComplaint): Record<string, string> {
   if (f.title.trim().length < 6) e.title = 'Give a short title of at least 6 characters.';
   if (f.title.length > 90) e.title = 'Keep the title under 90 characters.';
   if (f.description.trim().length < 15) e.description = 'Describe the problem in at least 15 characters.';
-  if (!f.area) e.area = 'Choose an area.';
+  if (!f.pin) e.pin = 'Pin the location of the problem on the map and press Confirm Location.';
   if (!f.category) e.category = 'Choose a category.';
   const obs = new Date(f.observedAt).getTime();
   if (!f.observedAt || isNaN(obs)) e.observedAt = 'Enter when you saw the problem.';
@@ -122,18 +117,25 @@ export function validateNewComplaint(f: NewComplaint): Record<string, string> {
 export function reportComplaint(f: NewComplaint): Promise<Result<string>> {
   return guarded('report', async () => {
     const photoId = f.photo ? await uploadPhoto(f.photo, 'report') : undefined;
+    const pin = f.pin!;
+    const a = pin.address;
+    const s = (v: string | null | undefined) => v ?? undefined;
     return convex.mutation(api.complaints.create, {
       title: f.title,
       category: f.category,
       description: f.description,
-      area: f.area,
+      area: areaLabel(pin),
       landmark: f.landmark,
       observedAt: new Date(f.observedAt).getTime(),
       anonymous: f.anonymous,
       photoId,
-      latitude: f.location?.latitude,
-      longitude: f.location?.longitude,
-      locationAccuracy: f.location?.accuracy,
+      latitude: pin.lat,
+      longitude: pin.lng,
+      locationAccuracy: pin.accuracy,
+      location: {
+        district: s(a?.district), city: s(a?.city), taluka: s(a?.taluka), locality: s(a?.locality),
+        formattedAddress: s(a?.formattedAddress), selectedAt: Date.parse(pin.selectedAt), source: pin.source,
+      },
     });
   });
 }

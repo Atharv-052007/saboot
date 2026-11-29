@@ -21,7 +21,17 @@ export const vCategory = v.union(
   v.literal('Harassment hotspot'),
 );
 
-export const vArea = v.union(v.literal('Kothrud'), v.literal('Shivajinagar'), v.literal('Hadapsar'), v.literal('Baner'), v.literal('Viman Nagar'));
+export const vArea = v.string();
+
+export const vLocation = v.object({
+  district: v.optional(v.string()),
+  city: v.optional(v.string()),
+  taluka: v.optional(v.string()),
+  locality: v.optional(v.string()),
+  formattedAddress: v.optional(v.string()),
+  selectedAt: v.number(),
+  source: v.union(v.literal('map'), v.literal('search'), v.literal('device')),
+});
 
 export const vVote = v.union(v.literal('FIXED'), v.literal('NOT_FIXED'));
 

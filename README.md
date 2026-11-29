@@ -55,7 +55,8 @@ These are *supportive signals only*. A flag does not prove fraud, and a pass doe
 ## Features
 
 - Real email/password authentication (Convex Auth) with server-assigned roles: community, authority, admin.
-- Complaint reporting with photo upload to Convex File Storage and optional device location (asked for only on click).
+- **Maharashtra-wide reporting map** (Leaflet + OpenStreetMap): search any city, village, street or landmark, click to drop a pin, drag to fine-tune, and confirm. District, city, taluka, locality and street are resolved automatically. Pins outside the Maharashtra boundary are rejected in the browser and on the server.
+- Complaint reporting with photo upload to Convex File Storage. Your own device position is used only if you press "I'm at the spot now".
 - Authority work queue, status updates and repair evidence submission.
 - Independent community verification with automatic verdicts.
 - Disputed-closure ledger, escalation queue, corridor comparison and night-walk audit, all computed from live data.
@@ -125,8 +126,21 @@ npx vercel deploy --prod
 
 Set `VITE_CONVEX_URL` in Vercel to the production Convex URL.
 
+## Location services
+
+| Purpose | Service | Notes |
+| --- | --- | --- |
+| Map tiles | OpenStreetMap tile servers | Attribution shown on every map |
+| Place search | [Photon](https://photon.komoot.io) | Debounced (400 ms), cached, limited to Maharashtra |
+| Address lookup | [Nominatim](https://nominatim.org) | Only after a pin is placed; at most 1 request per second, cached |
+| State boundary | OSM relation 1950884 (simplified) | Bundled in `src/data/maharashtra.json` |
+
+These are free community services with fair-use policies and no uptime guarantee. They are fine for a demo, but large-scale production use should move to a self-hosted or commercial tile and geocoding provider.
+
 ## Limitations
 
+- Districts and talukas come from OpenStreetMap address data and may be missing for some points; the app shows "Not available" rather than guessing.
+- Harassment-hotspot pins are stored at about 100 m precision without a street address.
 - Email addresses are not verified (no email provider is configured).
 - The perceptual hash and EXIF date are computed in the uploader's browser. Only the stored-file hash is computed by the server.
 - Escalations are recorded inside SABOOT only. Nothing is sent to any municipal office.

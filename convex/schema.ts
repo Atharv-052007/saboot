@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { authTables } from '@convex-dev/auth/server';
-import { vArea, vCategory, vCheck, vPhotoPurpose, vRole, vStatus, vVote } from './lib/validators';
+import { vArea, vCategory, vCheck, vLocation, vPhotoPurpose, vRole, vStatus, vVote } from './lib/validators';
 
 export default defineSchema({
   ...authTables,
@@ -32,10 +32,12 @@ export default defineSchema({
     description: v.string(),
     category: vCategory,
     area: vArea,
+    district: v.optional(v.string()),
     landmark: v.string(),
     latitude: v.optional(v.number()),
     longitude: v.optional(v.number()),
     locationAccuracy: v.optional(v.number()),
+    location: v.optional(vLocation),
     observedAt: v.number(),
     reporterId: v.id('users'),
     anonymous: v.boolean(),
@@ -53,6 +55,7 @@ export default defineSchema({
     .index('by_code', ['code'])
     .index('by_createdAt', ['createdAt'])
     .index('by_demo', ['demo'])
+    .index('by_district', ['district'])
     .index('by_beforePhoto', ['beforePhotoId']),
 
   photos: defineTable({

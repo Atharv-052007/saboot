@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { api } from '../convex/_generated/api';
@@ -9,9 +9,11 @@ import { missingBackend } from './lib/convex';
 import Landing from './pages/Landing/Landing';
 import Login from './pages/Login/Login';
 import Dashboard from './pages/Community/Dashboard';
-import ReportIssue from './pages/Community/ReportIssue';
 import ComplaintList from './pages/Complaints/ComplaintList';
-import ComplaintDetail from './pages/Complaints/ComplaintDetail';
+// Map pages pull in Leaflet, so they load on demand.
+const ReportIssue = lazy(() => import('./pages/Community/ReportIssue'));
+const ComplaintDetail = lazy(() => import('./pages/Complaints/ComplaintDetail'));
+const pageFallback = <div className="py-16 grid place-items-center text-ink-3 text-[13px]"><span className="flex items-center gap-2"><Spinner />Loading…</span></div>;
 import { AuthorityQueue, DisputedLedger, Escalations, NotFound, UsersPage, VerifyQueue } from './pages/Accountability';
 import { Corridors, NightWalk } from './pages/NightWalkAudit';
 
@@ -48,11 +50,11 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/app" element={<RequireAuth />}>
             <Route index element={<Dashboard />} />
-            <Route path="report" element={<RequireRole roles={['community']}><ReportIssue /></RequireRole>} />
+            <Route path="report" element={<RequireRole roles={['community']}><Suspense fallback={pageFallback}><ReportIssue /></Suspense></RequireRole>} />
             <Route path="verify" element={<RequireRole roles={['community']}><VerifyQueue /></RequireRole>} />
             <Route path="queue" element={<RequireRole roles={['authority']}><AuthorityQueue /></RequireRole>} />
             <Route path="complaints" element={<RequireRole roles={['community', 'admin']}><ComplaintList /></RequireRole>} />
-            <Route path="complaints/:id" element={<ComplaintDetail />} />
+            <Route path="complaints/:id" element={<Suspense fallback={pageFallback}><ComplaintDetail /></Suspense>} />
             <Route path="disputed" element={<DisputedLedger />} />
             <Route path="escalations" element={<Escalations />} />
             <Route path="corridors" element={<Corridors />} />

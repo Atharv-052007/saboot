@@ -30,7 +30,21 @@ export type Category =
   | 'Unlit underpass'
   | 'Harassment hotspot';
 
-export type Area = 'Kothrud' | 'Shivajinagar' | 'Hadapsar' | 'Baner' | 'Viman Nagar';
+/** Locality label used for area comparisons, e.g. "Kothrud". Free text since locations are map-based. */
+export type Area = string;
+
+/** Geocoded place details for a reported incident. Coordinates live on the complaint itself. */
+export interface ComplaintLocation {
+  district: string | null;
+  city: string | null;
+  taluka: string | null;
+  locality: string | null;
+  formattedAddress: string | null;
+  /** When the reporter confirmed the pin. */
+  selectedAt: string;
+  /** How the pin was chosen. */
+  source: 'map' | 'search' | 'device';
+}
 
 export interface Photo {
   id: string;
@@ -123,10 +137,12 @@ export interface Complaint {
   escalations: Escalation[];
   verifiedAt: string | null;
   demo: boolean;
-  /** Only present when the reporter chose to share their device location. */
+  /** Incident pin chosen by the reporter (not the reporter's own position). */
   latitude?: number | null;
   longitude?: number | null;
   locationAccuracy?: number | null;
+  district?: string | null;
+  location?: ComplaintLocation | null;
 }
 
 export interface AppData {

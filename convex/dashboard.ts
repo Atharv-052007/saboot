@@ -85,6 +85,13 @@ export const snapshot = query({
         latitude: c.latitude ?? null,
         longitude: c.longitude ?? null,
         locationAccuracy: c.locationAccuracy ?? null,
+        district: c.district ?? null,
+        location: c.location
+          ? {
+              district: c.location.district ?? null, city: c.location.city ?? null, taluka: c.location.taluka ?? null, locality: c.location.locality ?? null,
+              formattedAddress: c.location.formattedAddress ?? null, selectedAt: iso(c.location.selectedAt), source: c.location.source,
+            }
+          : null,
       });
       for (const vt of votes)
         verifications.push({ id: vt._id, complaintId: c.code, evidenceId: vt.evidenceId, userId: vt.verifierId, vote: vt.verdict, comment: vt.explanation, at: iso(vt.at) });

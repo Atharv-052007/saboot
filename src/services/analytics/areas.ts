@@ -1,9 +1,23 @@
 import type { Area, Category, Complaint } from '../../types';
-import { AREAS, CATEGORIES } from '../../data/seed';
+import { CATEGORIES } from '../../data/seed';
 import { isOverdue, isUnresolved } from '../verification/verdict';
 
 const DAY = 86_400_000;
 export const EXPIRY_DAYS = 90;
+
+/** Areas present in the data, most-reported first. Replaces the old fixed list of five localities. */
+export function areasOf(all: Complaint[]): Area[] {
+  const n = new Map<string, number>();
+  for (const c of all) n.set(c.area, (n.get(c.area) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([a]) => a);
+}
+
+/** Districts present in the data. Complaints without a resolved district are grouped as "Unknown district". */
+export function districtsOf(all: Complaint[]): string[] {
+  return [...new Set(all.map((c) => c.district ?? c.location?.district ?? 'Unknown district'))].sort();
+}
+
+export const districtOf = (c: Complaint) => c.district ?? c.location?.district ?? 'Unknown district';
 
 export function isExpired(c: Complaint, now = Date.now()) {
   return isUnresolved(c.status) && now - new Date(c.createdAt).getTime() > EXPIRY_DAYS * DAY;
@@ -11,6 +25,7 @@ export function isExpired(c: Complaint, now = Date.now()) {
 
 export interface AreaStats {
   area: Area;
+  district: string;
   total: number;
   unresolved: number;
   verified: number;
@@ -25,6 +40,7 @@ export function areaStats(all: Complaint[], area: Area, now = Date.now()): AreaS
   const live = cs.filter((c) => !isExpired(c, now));
   return {
     area,
+    district: cs[0] ? districtOf(cs[0]) : 'Unknown district',
     total: live.length,
     unresolved: live.filter((c) => isUnresolved(c.status)).length,
     verified: live.filter((c) => c.status === 'VERIFIED_FIXED').length,
@@ -36,7 +52,7 @@ export function areaStats(all: Complaint[], area: Area, now = Date.now()): AreaS
 }
 
 export function corridorTable(all: Complaint[], now = Date.now()) {
-  return AREAS.map((a) => areaStats(all, a, now)).sort((x, y) => y.unresolved - x.unresolved);
+  return areasOf(all).map((a) => areaStats(all, a, now)).sort((x, y) => y.unresolved - x.unresolved || y.total - x.total);
 }
 
 export function areaInsights(all: Complaint[], area: Area, now = Date.now()) {
