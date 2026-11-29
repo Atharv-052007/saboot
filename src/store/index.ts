@@ -65,7 +65,7 @@ async function guarded<T>(key: string, fn: () => Promise<T>): Promise<Result<T>>
   }
 }
 
-type Purpose = 'report' | 'repair' | 'demo';
+type Purpose = 'report' | 'repair' | 'demo' | 'case';
 
 /** Uploads a processed photo to Convex storage and registers its fingerprints. */
 async function uploadPhoto(photo: Photo, purpose: Purpose): Promise<Id<'photos'>> {
@@ -157,6 +157,25 @@ export function submitVerification(code: string, vote: Vote, comment: string): P
 
 export function escalate(code: string, reason: string): Promise<Result<number>> {
   return guarded(`esc:${code}`, () => convex.mutation(api.escalation.escalate, { code, reason }));
+}
+
+export function moderateComplaint(code: string, decision: 'genuine' | 'rejected', evidenceUseful: boolean, note: string): Promise<Result<null>> {
+  return guarded(`mod:${code}`, () => convex.mutation(api.moderation.moderateComplaint, { code, decision, evidenceUseful, note }));
+}
+
+export function markExplanationHelpful(verificationId: string): Promise<Result<null>> {
+  return guarded(`help:${verificationId}`, () => convex.mutation(api.moderation.markExplanationHelpful, { verificationId: verificationId as Id<'verifications'> }));
+}
+
+export function submitCaseEvidence(code: string, note: string, photo: Photo | null): Promise<Result<null>> {
+  return guarded(`case:${code}`, async () => {
+    const photoId = photo ? await uploadPhoto(photo, 'case') : undefined;
+    return convex.mutation(api.moderation.submitCaseEvidence, { code, note, photoId });
+  });
+}
+
+export function reviewCaseEvidence(id: string, accept: boolean, note: string): Promise<Result<null>> {
+  return guarded(`rev:${id}`, () => convex.mutation(api.moderation.reviewCaseEvidence, { id: id as Id<'caseEvidence'>, accept, note }));
 }
 
 export function recordConfidence(helpful: boolean): Promise<Result<boolean>> {

@@ -7,6 +7,7 @@ import { AUTHORITY_TRANSITIONS, canEscalate, dueAt, isOverdue, latestEvidence } 
 import { escalationLetter } from '../../services/analytics/letter';
 import { EvidencePanel } from '../../components/evidence/EvidencePanel';
 import { LocationView } from '../../components/location/LocationView';
+import { CaseEvidenceCard, ModerationCard } from '../../components/moderation/ModerationCards';
 import { PhotoUpload } from '../../components/evidence/PhotoUpload';
 import { VerificationPanel, displayName } from '../../components/verification/VerificationPanel';
 import { DemoTag, Modal, Notice, SectionTitle, Spinner, StatusBadge, useToast } from '../../components/common/ui';
@@ -216,7 +217,9 @@ export default function ComplaintDetail() {
         </div>
         <div className="space-y-5 lg:sticky lg:top-20">
           {user.role === 'authority' && <AuthorityActions c={c} user={user} />}
+          <ModerationCard c={c} user={user} />
           <VerificationPanel complaint={c} verifications={data.verifications} viewer={user} users={data.users} />
+          <CaseEvidenceCard c={c} user={user} />
           <Escalation c={c} user={user} />
         </div>
       </div>

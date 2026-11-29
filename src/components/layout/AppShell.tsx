@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AlertOctagon, ArrowUpRight, Award, ClipboardList, FilePlus2, Gauge, Gift, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
+import { AlertOctagon, ArrowUpRight, Award, Bell, ClipboardList, FilePlus2, Gauge, Gift, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuthActions } from '@convex-dev/auth/react';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '../../../convex/_generated/api';
 import type { Role } from '../../types';
 import { currentUser, useStore } from '../../store';
 import { cx } from '../../utils/format';
@@ -33,6 +35,39 @@ const NAV: { group: string; items: Item[] }[] = [
 ];
 
 const ROLE_LABEL: Record<Role, string> = { community: 'Community member', authority: 'Authority', admin: 'Platform admin' };
+
+function NotificationBell() {
+  const items = useQuery(api.xp.notifications) ?? [];
+  const markRead = useMutation(api.xp.markNotificationsRead);
+  const [open, setOpen] = useState(false);
+  const unread = items.filter((n) => !n.read).length;
+  return (
+    <div className="relative">
+      <button className="btn-ghost btn-sm !px-2 relative" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} onClick={() => { setOpen((o) => !o); if (unread) void markRead({}); }} data-testid="notif-bell">
+        <Bell className="w-4 h-4" />
+        {unread > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-accent text-white text-[10px] font-semibold grid place-items-center tabular-nums" data-testid="notif-count">{unread}</span>}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-10 z-50 w-[320px] max-w-[calc(100vw-2rem)] card shadow-lg overflow-hidden" data-testid="notif-panel">
+            <div className="px-4 py-2.5 border-b border-line text-[12px] font-semibold">Notifications</div>
+            {items.length ? (
+              <ul className="max-h-80 overflow-y-auto divide-y divide-line">{items.map((n) => (
+                <li key={n.id} className={cx('px-4 py-3', !n.read && 'bg-accent-soft/40')}>
+                  <div className="text-[13px] font-medium">{n.title}</div>
+                  <div className="text-[12px] text-ink-3 mt-0.5">{n.body}</div>
+                  <div className="text-[11px] text-ink-4 mt-1">{new Date(n.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</div>
+                </li>
+              ))}</ul>
+            ) : <div className="px-4 py-6 text-[12.5px] text-ink-3 text-center">No notifications yet.</div>}
+            <NavLink to="/app/rewards" onClick={() => setOpen(false)} className="block px-4 py-2.5 border-t border-line text-[12px] text-accent hover:bg-paper">Open XP wallet and rewards</NavLink>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function RequireAuth() {
   const user = useStore((s) => currentUser(s));
@@ -110,6 +145,7 @@ function AppShell() {
         <div className="lg:hidden"><Logo /></div>
         <div className="hidden lg:block text-[12px] text-ink-3">Pune · Shared live records{user.isDemo ? ' · You are using a demo identity' : ''}. Not connected to any municipal system.</div>
         <div className="ml-auto flex items-center gap-2">
+          <NotificationBell />
           {user.isDemo && <span className="text-[11px] font-semibold px-1.5 h-5 inline-flex items-center rounded border border-line-2 text-ink-3">DEMO</span>}
           <span className="hidden sm:inline-flex h-7 items-center px-2.5 rounded border border-line-2 bg-white text-[12px] text-ink-2">{ROLE_LABEL[user.role]}</span>
         </div>

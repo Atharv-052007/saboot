@@ -35,7 +35,17 @@ export const vLocation = v.object({
 
 export const vVote = v.union(v.literal('FIXED'), v.literal('NOT_FIXED'));
 
-export const vPhotoPurpose = v.union(v.literal('report'), v.literal('repair'), v.literal('demo'));
+export const vPhotoPurpose = v.union(v.literal('report'), v.literal('repair'), v.literal('demo'), v.literal('case'));
+
+export const vXpActivity = v.union(
+  v.literal('complaint_genuine'),
+  v.literal('evidence_accepted'),
+  v.literal('verification'),
+  v.literal('explanation_helpful'),
+  v.literal('repair_verified'),
+  v.literal('dispute_evidence'),
+  v.literal('adjustment'),
+);
 
 export const vCheck = v.object({
   code: v.union(v.literal('E1'), v.literal('E2'), v.literal('E3'), v.literal('E4')),

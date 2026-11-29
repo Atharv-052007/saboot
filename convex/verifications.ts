@@ -4,6 +4,7 @@ import { vVote } from './lib/validators';
 import { computeVerdict, VOTES_REQUIRED } from './lib/verificationEngine';
 import { assertSameScope, audit, complaintByCode, fail, latestEvidence, rateLimit, requireRole, transition } from './lib/permissions';
 import type { Verification } from '../src/types';
+import { awardXp } from './lib/xp';
 
 /**
  * Records one independent verification and recomputes the verdict atomically.
@@ -37,6 +38,11 @@ export const submit = mutation({
     const verdict = computeVerdict(ev.checks, votes);
     if (verdict.status !== c.status)
       await transition(ctx, c, verdict.status, 'system', `Verdict: ${verdict.reason}`, verdict.status === 'VERIFIED_FIXED' ? { verifiedAt: now } : {});
+    // Equal XP for Fixed and Not fixed, so the vote itself is never incentivised.
+    await awardXp(ctx, { userId: u._id, key: `verify:${ev._id}:${u._id}`, activity: 'verification', reason: `Independent verification of ${c.code} (round ${ev.round}).`, complaint: c, actorId: 'system', at: now });
+    // The repair bonus follows only the engine's Verified Fixed verdict, never Disputed or Not verified.
+    if (verdict.status === 'VERIFIED_FIXED')
+      await awardXp(ctx, { userId: c.reporterId, key: `fixed:${c._id}`, activity: 'repair_verified', reason: `${c.code} was independently verified as fixed.`, complaint: c, actorId: 'system', at: now });
     return verdict.status;
   },
 });

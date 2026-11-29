@@ -65,14 +65,25 @@ These are *supportive signals only*. A flag does not prove fraud, and a pass doe
 
 ## Community rewards
 
-**How XP is earned.** XP is calculated on the server from records each time it is shown. It is never stored as a counter, so the same activity cannot count twice.
+**How XP is earned.** XP is credited by backend code only after the underlying activity is verified. Every credit goes into an append-only ledger (`xpEvents`) with a unique event key, so retries and repeats can never count twice. Corrections are recorded as separate reversal entries.
 
-| Activity | XP |
-| --- | --- |
-| Your report is accepted by the responsible department | +20 |
-| Your report's repair is independently verified as fixed | +30 |
-| You complete an independent verification (either vote) | +15 |
-| Admin adjustment (reason required, audited) | ± |
+| Activity | XP | When it is credited |
+| --- | --- | --- |
+| Complaint approved as genuine | +50 | A moderator (admin or the responsible department) marks it genuine; submission alone earns nothing |
+| Useful photo and location evidence | +20 | Accepted at moderation; once per complaint |
+| Independent verification | +15 | Valid vote recorded; Fixed and Not fixed earn the same |
+| Helpful explanation | +10 | An admin accepts the verifier's written explanation |
+| Original complaint verified as fixed | +30 | The verdict engine returns Verified Fixed (never Disputed or Not Verified) |
+| Evidence accepted in a disputed case | +15 | An admin accepts it; once per member per complaint |
+| Admin adjustment | ± | Reason required, audited |
+
+Authority and admin accounts never earn community XP.
+
+**Wallet, levels and achievements.**
+- **Wallet:** total XP, balance, XP this month, XP by category, and full history with activity, XP, time, complaint ID and reason.
+- **Levels:** Observer 0 · Reporter 100 · Guardian 300 · Protector 700 · Community Champion 1500 · Elite Guardian 3000 · Super Guardian 5000. Levels are recognition only; redemption is separate.
+- **Achievements:** First Report, First Verification, First Verified Fix, Community Watcher, Evidence Contributor, Helpful Citizen, Community Champion, Elite Guardian. These are computed from the ledger.
+- **Notifications:** level-ups, milestones (taken from the rewards catalogue) and achievements appear under the bell in the header.
 
 **Milestones.** These are proposed tiers. Only the two digital rewards, which SABOOT delivers itself, start active. Physical and sponsored tiers stay listed as *Upcoming* until an admin adds stock (and, for sponsored types, links an active, recorded sponsor) and activates them.
 
@@ -138,6 +149,7 @@ node scripts/setup-auth-keys.mjs
 npx convex env set SITE_URL http://localhost:5173
 npx convex run demo:ensureDemoUsers
 npx convex run rewards:seedDefaults
+npx convex run xp:backfill        # only when migrating existing data
 npm run dev
 ```
 
@@ -150,6 +162,7 @@ Optional: set `SABOOT_ADMIN_EMAILS` (comma-separated) on the Convex deployment. 
 ```bash
 npm test                # verdict rule and Maharashtra boundary unit tests
 node scripts/rewards-check.mjs scripts/.demo-ids.json            # reward rules against a dev backend
+node scripts/xp-check.mjs scripts/.demo-ids.json                 # XP engine end to end (mutates dev data)
 npm run build           # typecheck and production build
 ```
 

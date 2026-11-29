@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internalMutation, mutation, query, type QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { vChampionCategory, vRewardKind } from './lib/validators';
-import { computeXp, XP_RULES } from './lib/xp';
+import { adjustXpEntry, computeXp, XP_RULES } from './lib/xp';
 import { VOTES_REQUIRED } from './lib/verificationEngine';
 import { audit, clean, currentUserOrNull, fail, rateLimit, requireRole } from './lib/permissions';
 
@@ -349,7 +349,8 @@ export const adjustXp = mutation({
     if (!Number.isInteger(a.amount) || a.amount === 0 || Math.abs(a.amount) > 5000) fail('Enter a whole-number adjustment between -5000 and 5000.');
     const reason = a.reason.trim().slice(0, 300);
     if (reason.length < 10) fail('Explain the adjustment in at least 10 characters.');
-    await ctx.db.insert('xpAdjustments', { userId: a.userId, amount: a.amount, reason, byAdmin: admin._id, at: Date.now() });
+    const adjId = await ctx.db.insert('xpAdjustments', { userId: a.userId, amount: a.amount, reason, byAdmin: admin._id, at: Date.now() });
+    await adjustXpEntry(ctx, a.userId, a.amount, reason, admin._id, `adj:${adjId}`);
     await audit(ctx, { actorId: admin._id, action: 'xp_adjustment', note: `${u.name ?? 'Member'}: ${a.amount > 0 ? '+' : ''}${a.amount} XP. ${reason}` });
     return null;
   },
@@ -401,13 +402,13 @@ export const candidates = query({
 
     for (const c of complaints) {
       if (!users.has(c.reporterId)) continue;
-      if (c.createdAt >= start && c.createdAt < end && c.status !== 'REPORTED') {
+      if (c.moderation === 'genuine' && c.moderatedAt && c.moderatedAt >= start && c.moderatedAt < end) {
         contributor.set(c.reporterId, (contributor.get(c.reporterId) ?? 0) + 1);
-        addD(district(c), c.reporterId, XP_RULES.REPORT_ACCEPTED);
+        addD(district(c), c.reporterId, XP_RULES.COMPLAINT_GENUINE);
       }
       if (c.verifiedAt && c.verifiedAt >= start && c.verifiedAt < end) {
         impact.set(c.reporterId, (impact.get(c.reporterId) ?? 0) + 1);
-        addD(district(c), c.reporterId, XP_RULES.REPORT_VERIFIED);
+        addD(district(c), c.reporterId, XP_RULES.REPAIR_VERIFIED);
       }
     }
     const votes = (await ctx.db.query('verifications').order('desc').take(5000)).filter((v) => v.at >= start && v.at < end && users.has(v.verifierId));
@@ -425,7 +426,7 @@ export const candidates = query({
     return {
       month: a.month,
       categories: [
-        { category: 'contributor' as const, label: 'Best Community Contributor', unit: 'accepted reports', candidates: top(contributor) },
+        { category: 'contributor' as const, label: 'Best Community Contributor', unit: 'genuine reports', candidates: top(contributor) },
         { category: 'verifier' as const, label: 'Most Helpful Verifier', unit: 'completed verifications', candidates: top(verifier) },
         { category: 'impact' as const, label: 'Highest Verified Impact', unit: 'reports verified fixed', candidates: top(impact) },
       ],

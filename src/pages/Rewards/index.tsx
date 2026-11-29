@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import { Award, BadgeCheck, CalendarClock, Check, Crown, FileBadge2, Gift, Lock, Package, Printer, ShieldCheck, Sparkles, Ticket, Trophy } from 'lucide-react';
+import { Award, BadgeCheck, CalendarClock, Check, Crown, FileBadge2, Gift, Lock, Package, Printer, ShieldCheck, Ticket, Trophy } from 'lucide-react';
+import { Achievements, HowToEarn, LevelCard, XpCategories, XpHistory } from '../../components/xp/Xp';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { errorMessage } from '../../lib/convex';
@@ -197,6 +198,7 @@ export function Champions() {
 
 export default function RewardsPage() {
   const data = useQuery(api.rewards.mine);
+  const wallet = useQuery(api.xp.wallet);
   const [open, setOpen] = useState<Id<'rewards'> | null>(null);
   if (data === undefined) return <div className="py-16 grid place-items-center text-ink-3"><Spinner /></div>;
   if (!data) return null;
@@ -209,10 +211,11 @@ export default function RewardsPage() {
   ];
   return (
     <>
-      <PageHeader eyebrow="Community rewards" title="Milestones and rewards" desc="Earn XP through genuine contributions that departments accept and the community verifies. Rewards are only offered once they are actually configured." />
+      <PageHeader eyebrow="Community rewards" title="Milestones and rewards" desc="Earn XP when moderators approve your reports, when you complete independent verifications and when your evidence is accepted. Rewards are only offered once they are actually configured." />
       {xp ? (
         <>
           {!xp.eligible && <div className="mb-4"><Notice tone="warn" icon={<ShieldCheck className="w-4 h-4" />}>Redemption is paused while your account is reviewed: {xp.holdReason}</Notice></div>}
+          {wallet && <div className="space-y-3 mb-5"><LevelCard w={wallet} /><XpCategories w={wallet} /></div>}
           <MilestoneTrack xp={xp.total} items={items} />
           <div className="grid lg:grid-cols-[1fr_320px] gap-5 mt-5 items-start">
             <div className="space-y-6">
@@ -224,22 +227,10 @@ export default function RewardsPage() {
               ))}
             </div>
             <aside className="space-y-5 lg:sticky lg:top-20">
-              <div className="card">
-                <SectionTitle>How your XP adds up</SectionTitle>
-                <ul className="divide-y divide-line text-[12.5px]">
-                  {xp.breakdown.map((b) => <li key={b.key} className="px-5 py-2.5 flex justify-between gap-3"><span className="text-ink-2">{b.label} <span className="text-ink-4">×{b.count}</span></span><span className="tabular-nums font-medium">{b.xp > 0 ? '+' : ''}{b.xp}</span></li>)}
-                  {xp.charged > 0 && <li className="px-5 py-2.5 flex justify-between"><span className="text-ink-2">Spent on rewards</span><span className="tabular-nums">−{xp.charged}</span></li>}
-                </ul>
-              </div>
-              <div className="card card-pad text-[12.5px] text-ink-3 space-y-1.5">
-                <div className="font-semibold text-ink text-[13px] flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-accent" />Earning XP</div>
-                <p>+{data.rules.REPORT_ACCEPTED} when a department accepts your report.</p>
-                <p>+{data.rules.REPORT_VERIFIED} when your report's repair is independently verified.</p>
-                <p>+{data.rules.VERIFICATION} for each verification you complete, whichever way you vote.</p>
-                <p className="text-ink-4 pt-1">Each activity counts once. Escalations and unaccepted reports do not earn XP.</p>
-              </div>
+              {wallet && <HowToEarn w={wallet} />}
             </aside>
           </div>
+          {wallet && <div className="space-y-5 mt-6"><Achievements w={wallet} /><XpHistory w={wallet} /></div>}
         </>
       ) : (
         <>

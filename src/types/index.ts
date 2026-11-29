@@ -95,6 +95,8 @@ export interface Verification {
   vote: Vote;
   comment: string;
   at: string;
+  /** A moderator accepted the explanation as helpful. */
+  helpful?: boolean;
 }
 
 export interface TimelineEntry {
@@ -143,6 +145,20 @@ export interface Complaint {
   locationAccuracy?: number | null;
   district?: string | null;
   location?: ComplaintLocation | null;
+  moderation?: 'pending' | 'genuine' | 'rejected';
+  moderationNote?: string | null;
+  evidenceAccepted?: boolean;
+  caseEvidence?: CaseEvidence[];
+}
+
+export interface CaseEvidence {
+  id: string;
+  userId: string;
+  note: string;
+  photoId: string | null;
+  status: 'pending' | 'accepted' | 'rejected';
+  reviewNote: string | null;
+  at: string;
 }
 
 export interface AppData {

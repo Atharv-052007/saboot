@@ -1,61 +1,233 @@
 /**
- * XP is derived from records on every read instead of being stored as a counter, so the same
- * activity can never earn XP twice and deleting or reversing a record removes its XP.
- *
- * Eligible activities (direction of a vote never matters):
- * - REPORT_ACCEPTED   a report the responsible department accepted (moved past Reported)
- * - REPORT_VERIFIED   a report whose repair was independently verified as fixed
- * - VERIFICATION      a vote cast in a verification round that reached its required votes
- * - Admin adjustments, each with a recorded reason
+ * XP engine. XP is credited only by backend code paths that have already verified the underlying
+ * activity, and only into the append-only `xpEvents` ledger. Each event carries a unique key, so
+ * repeating an action, retrying a mutation or re-running a backfill can never credit it twice.
+ * No public function accepts an XP amount from the client except the audited admin adjustment.
  */
-import type { QueryCtx } from '../_generated/server';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { Doc, Id } from '../_generated/dataModel';
-import { VOTES_REQUIRED } from './verificationEngine';
+import { levelFor, LEVELS } from '../../src/data/levels';
 
-export const XP_RULES = { REPORT_ACCEPTED: 20, REPORT_VERIFIED: 30, VERIFICATION: 15 } as const;
+export const XP_RULES = {
+  COMPLAINT_GENUINE: 50,
+  EVIDENCE_ACCEPTED: 20,
+  VERIFICATION: 15,
+  EXPLANATION_HELPFUL: 10,
+  REPAIR_VERIFIED: 30,
+  DISPUTE_EVIDENCE: 15,
+} as const;
 
-const MAX_ROWS = 1000;
+export type XpActivity = Doc<'xpEvents'>['activity'];
+
+export const ACTIVITY_LABEL: Record<XpActivity, string> = {
+  complaint_genuine: 'Complaint approved as genuine',
+  evidence_accepted: 'Photo and location evidence accepted',
+  verification: 'Independent verification completed',
+  explanation_helpful: 'Helpful explanation accepted',
+  repair_verified: 'Your complaint was verified as fixed',
+  dispute_evidence: 'Evidence accepted in a disputed case',
+  adjustment: 'Admin adjustment',
+};
+
+/** Wallet categories shown to members. */
+const CATEGORY: Record<XpActivity, 'reports' | 'evidence' | 'verifications' | 'repairs' | 'adjustments'> = {
+  complaint_genuine: 'reports',
+  evidence_accepted: 'evidence',
+  dispute_evidence: 'evidence',
+  verification: 'verifications',
+  explanation_helpful: 'verifications',
+  repair_verified: 'repairs',
+  adjustment: 'adjustments',
+};
+
+export const ACHIEVEMENTS = [
+  { id: 'first_report', name: 'First Report', desc: 'First complaint approved as genuine.' },
+  { id: 'first_verification', name: 'First Verification', desc: 'First independent verification completed.' },
+  { id: 'first_fix', name: 'First Verified Fix', desc: 'First of your complaints verified as fixed.' },
+  { id: 'watcher', name: 'Community Watcher', desc: '10 independent verifications completed.' },
+  { id: 'evidence', name: 'Evidence Contributor', desc: '5 evidence contributions accepted.' },
+  { id: 'helpful', name: 'Helpful Citizen', desc: '10 helpful contributions accepted.' },
+  { id: 'champion', name: 'Community Champion', desc: 'Reached 1500 XP.' },
+  { id: 'elite', name: 'Elite Guardian', desc: 'Reached 3000 XP.' },
+] as const;
+
+const MAX_ROWS = 5000;
+
+interface Ledger {
+  total: number;
+  /** Net count per activity (credits minus reversals). */
+  counts: Record<XpActivity, number>;
+  rows: Doc<'xpEvents'>[];
+}
+
+async function ledger(ctx: QueryCtx, userId: Id<'users'>): Promise<Ledger> {
+  const rows = await ctx.db.query('xpEvents').withIndex('by_user', (q) => q.eq('userId', userId)).take(MAX_ROWS);
+  const counts = Object.fromEntries(Object.keys(ACTIVITY_LABEL).map((k) => [k, 0])) as Record<XpActivity, number>;
+  let total = 0;
+  for (const r of rows) {
+    total += r.xp;
+    if (r.activity !== 'adjustment') counts[r.activity] += r.reversalOf ? -1 : 1;
+  }
+  return { total: Math.max(0, total), counts, rows };
+}
+
+function unlocked(l: Pick<Ledger, 'total' | 'counts'>): Set<string> {
+  const c = l.counts;
+  const s = new Set<string>();
+  if (c.complaint_genuine >= 1) s.add('first_report');
+  if (c.verification >= 1) s.add('first_verification');
+  if (c.repair_verified >= 1) s.add('first_fix');
+  if (c.verification >= 10) s.add('watcher');
+  if (c.evidence_accepted + c.dispute_evidence >= 5) s.add('evidence');
+  if (c.explanation_helpful + c.dispute_evidence + c.evidence_accepted >= 10) s.add('helpful');
+  if (l.total >= 1500) s.add('champion');
+  if (l.total >= 3000) s.add('elite');
+  return s;
+}
+
+async function notify(ctx: MutationCtx, userId: Id<'users'>, kind: Doc<'notifications'>['kind'], title: string, body: string) {
+  await ctx.db.insert('notifications', { userId, kind, title, body, read: false, at: Date.now() });
+}
+
+/** Emits level-up, milestone and achievement notifications for a change in XP. */
+async function announce(ctx: MutationCtx, userId: Id<'users'>, before: Ledger, after: Pick<Ledger, 'total' | 'counts'>) {
+  const lb = levelFor(before.total);
+  const la = levelFor(after.total);
+  if (la.index > lb.index) await notify(ctx, userId, 'level', `You reached ${la.name}`, `You now have ${after.total} XP. Levels recognise your contribution; they are separate from reward redemption.`);
+  // Milestones come from the configured rewards catalogue, the single source of truth for thresholds.
+  for (const r of await ctx.db.query('rewards').withIndex('by_sort').take(100)) {
+    if (before.total < r.xpRequired && after.total >= r.xpRequired)
+      await notify(ctx, userId, 'milestone', `${r.milestone} milestone reached`, r.active ? `${r.name} is now unlocked. Open Rewards to request it${r.automatic ? '' : '; an admin reviews every request'}.` : `${r.name} is not configured yet. You will be able to request it once an admin makes it available.`);
+  }
+  const was = unlocked(before);
+  for (const a of ACHIEVEMENTS) if (!was.has(a.id) && unlocked(after).has(a.id)) await notify(ctx, userId, 'achievement', `Achievement unlocked: ${a.name}`, a.desc);
+}
+
+export interface Award {
+  userId: Id<'users'>;
+  key: string;
+  activity: Exclude<XpActivity, 'adjustment'>;
+  reason: string;
+  complaint?: Doc<'complaints'> | null;
+  actorId: Id<'users'> | 'system';
+  at?: number;
+  /** Suppress notifications (used by backfills of historical activity). */
+  silent?: boolean;
+}
+
+const AMOUNT: Record<Award['activity'], number> = {
+  complaint_genuine: XP_RULES.COMPLAINT_GENUINE,
+  evidence_accepted: XP_RULES.EVIDENCE_ACCEPTED,
+  verification: XP_RULES.VERIFICATION,
+  explanation_helpful: XP_RULES.EXPLANATION_HELPFUL,
+  repair_verified: XP_RULES.REPAIR_VERIFIED,
+  dispute_evidence: XP_RULES.DISPUTE_EVIDENCE,
+};
+
+/**
+ * Credits XP for a verified activity. Returns false when the event was already credited or the
+ * recipient is not an active community member (authority and admin accounts earn no community XP).
+ */
+export async function awardXp(ctx: MutationCtx, a: Award): Promise<boolean> {
+  if (await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', a.key)).first()) return false;
+  const u = await ctx.db.get(a.userId);
+  if (!u || (u.role ?? 'community') !== 'community' || u.accountStatus === 'suspended') return false;
+  const before = await ledger(ctx, a.userId);
+  const xp = AMOUNT[a.activity];
+  await ctx.db.insert('xpEvents', {
+    userId: a.userId, key: a.key, activity: a.activity, xp, reason: a.reason, complaintId: a.complaint?._id, complaintCode: a.complaint?.code,
+    actorId: a.actorId, at: a.at ?? Date.now(),
+  });
+  if (!a.silent) {
+    const counts = { ...before.counts, [a.activity]: before.counts[a.activity] + 1 };
+    await announce(ctx, a.userId, before, { total: before.total + xp, counts });
+  }
+  return true;
+}
+
+/** Records a correction as a separate negative entry; the original credit is never edited. */
+export async function reverseXp(ctx: MutationCtx, key: string, reason: string, actorId: Id<'users'> | 'system'): Promise<boolean> {
+  const orig = await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', key)).first();
+  if (!orig || orig.reversalOf) return false;
+  const rkey = `reverse:${key}`;
+  if (await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', rkey)).first()) return false;
+  await ctx.db.insert('xpEvents', {
+    userId: orig.userId, key: rkey, activity: orig.activity, xp: -orig.xp, reason, complaintId: orig.complaintId, complaintCode: orig.complaintCode,
+    actorId, reversalOf: orig._id, at: Date.now(),
+  });
+  return true;
+}
+
+/** Re-credits an activity after a reversal, using a fresh key so history stays readable. */
+export async function reawardKey(ctx: QueryCtx, key: string) {
+  const rows = await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', key)).first();
+  if (!rows) return key;
+  let n = 2;
+  while (await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', `${key}#${n}`)).first()) n++;
+  // Only re-credit when every earlier credit has been reversed.
+  for (let i = 1; i < n; i++) {
+    const k = i === 1 ? key : `${key}#${i}`;
+    if (!(await ctx.db.query('xpEvents').withIndex('by_key', (q) => q.eq('key', `reverse:${k}`)).first())) return null;
+  }
+  return `${key}#${n}`;
+}
+
+/** Admin adjustment: the only path that takes an amount, and it always carries a reason. */
+export async function adjustXpEntry(ctx: MutationCtx, userId: Id<'users'>, amount: number, reason: string, adminId: Id<'users'>, key: string) {
+  const before = await ledger(ctx, userId);
+  await ctx.db.insert('xpEvents', { userId, key, activity: 'adjustment', xp: amount, reason, actorId: adminId, at: Date.now() });
+  await announce(ctx, userId, before, { total: Math.max(0, before.total + amount), counts: before.counts });
+}
 
 export interface XpSummary {
   total: number;
-  /** total minus XP charged by rewards configured to deduct XP. */
   balance: number;
   charged: number;
+  month: number;
   breakdown: { key: string; label: string; count: number; xp: number }[];
-  /** Redemption is blocked when the account is on hold or suspended. */
+  level: ReturnType<typeof levelFor>;
+  achievements: { id: string; name: string; desc: string; unlocked: boolean }[];
   eligible: boolean;
   holdReason: string | null;
 }
 
 export async function computeXp(ctx: QueryCtx, user: Doc<'users'>): Promise<XpSummary> {
-  const uid = user._id;
-  const reports = await ctx.db.query('complaints').withIndex('by_reporter', (q) => q.eq('reporterId', uid)).take(MAX_ROWS);
-  const accepted = reports.filter((c) => c.status !== 'REPORTED').length;
-  const verified = reports.filter((c) => c.status === 'VERIFIED_FIXED').length;
-
-  const votes = await ctx.db.query('verifications').withIndex('by_verifier', (q) => q.eq('verifierId', uid)).take(MAX_ROWS);
-  let concluded = 0;
-  const roundSize = new Map<Id<'evidence'>, number>();
-  for (const v of votes) {
-    if (!roundSize.has(v.evidenceId))
-      roundSize.set(v.evidenceId, (await ctx.db.query('verifications').withIndex('by_evidence', (q) => q.eq('evidenceId', v.evidenceId)).take(VOTES_REQUIRED + 1)).length);
-    if (roundSize.get(v.evidenceId)! >= VOTES_REQUIRED) concluded++;
+  const l = await ledger(ctx, user._id);
+  const now = new Date();
+  const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const cat = { reports: 0, evidence: 0, verifications: 0, repairs: 0, adjustments: 0 };
+  const catCount = { reports: 0, evidence: 0, verifications: 0, repairs: 0, adjustments: 0 };
+  let month = 0;
+  for (const r of l.rows) {
+    const c = CATEGORY[r.activity];
+    cat[c] += r.xp;
+    catCount[c] += r.reversalOf ? -1 : 1;
+    if (r.at >= monthStart) month += r.xp;
   }
-
-  const adj = await ctx.db.query('xpAdjustments').withIndex('by_user', (q) => q.eq('userId', uid)).take(MAX_ROWS);
-  const adjXp = adj.reduce((s, a) => s + a.amount, 0);
-
   const breakdown = [
-    { key: 'accepted', label: 'Reports accepted by a department', count: accepted, xp: accepted * XP_RULES.REPORT_ACCEPTED },
-    { key: 'verified', label: 'Your reports verified as fixed', count: verified, xp: verified * XP_RULES.REPORT_VERIFIED },
-    { key: 'verification', label: 'Completed independent verifications', count: concluded, xp: concluded * XP_RULES.VERIFICATION },
+    { key: 'reports', label: 'Reports approved as genuine', count: catCount.reports, xp: cat.reports },
+    { key: 'evidence', label: 'Evidence contributions', count: catCount.evidence, xp: cat.evidence },
+    { key: 'verifications', label: 'Verifications and explanations', count: catCount.verifications, xp: cat.verifications },
+    { key: 'repairs', label: 'Your complaints verified as fixed', count: catCount.repairs, xp: cat.repairs },
   ];
-  if (adj.length) breakdown.push({ key: 'adjustment', label: 'Admin adjustments', count: adj.length, xp: adjXp });
-  const total = Math.max(0, breakdown.reduce((s, b) => s + b.xp, 0));
+  if (catCount.adjustments) breakdown.push({ key: 'adjustments', label: 'Admin adjustments', count: catCount.adjustments, xp: cat.adjustments });
 
-  const claims = await ctx.db.query('redemptions').withIndex('by_user', (q) => q.eq('userId', uid)).take(MAX_ROWS);
+  const claims = await ctx.db.query('redemptions').withIndex('by_user', (q) => q.eq('userId', user._id)).take(1000);
   const charged = claims.filter((r) => r.status !== 'rejected').reduce((s, r) => s + r.xpCharged, 0);
-
+  const got = unlocked(l);
   const holdReason = user.accountStatus === 'suspended' ? 'Account suspended.' : user.rewardsHold ? user.rewardsHoldReason || 'Account under review.' : null;
-  return { total, balance: Math.max(0, total - charged), charged, breakdown, eligible: !holdReason, holdReason };
+  return {
+    total: l.total, balance: Math.max(0, l.total - charged), charged, month, breakdown, level: levelFor(l.total),
+    achievements: ACHIEVEMENTS.map((a) => ({ ...a, unlocked: got.has(a.id) })), eligible: !holdReason, holdReason,
+  };
 }
+
+export async function transactions(ctx: QueryCtx, userId: Id<'users'>, limit = 200) {
+  const rows = await ctx.db.query('xpEvents').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(limit);
+  return rows.map((r) => ({
+    id: r._id, activity: r.activity, label: r.reversalOf ? `Reversed: ${ACTIVITY_LABEL[r.activity]}` : ACTIVITY_LABEL[r.activity],
+    xp: r.xp, at: r.at, complaintCode: r.complaintCode ?? null, reason: r.reason, reversal: !!r.reversalOf,
+  }));
+}
+
+export { LEVELS };

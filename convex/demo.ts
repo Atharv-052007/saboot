@@ -8,6 +8,7 @@ import { DEMO_USERS, SPECS } from './lib/demoSpecs';
 import { DEMO_PHOTOS, DEPARTMENT_FOR, SLA_HOURS } from '../src/data/catalog';
 import { DEMO_PASSWORD } from '../src/data/seed';
 import { runEvidenceChecks } from './lib/verificationEngine';
+import { backfillComplaint } from './lib/xpBackfill';
 import { audit, fail, requireRole } from './lib/permissions';
 import type { Status } from '../src/types';
 
@@ -82,7 +83,7 @@ export const reset = mutation({
     // 1. Remove existing demo records and their history.
     const old = await ctx.db.query('complaints').withIndex('by_demo', (q) => q.eq('demo', true)).collect();
     for (const c of old) {
-      for (const t of ['evidence', 'verifications', 'escalations', 'auditLogs'] as const)
+      for (const t of ['evidence', 'verifications', 'escalations', 'auditLogs', 'caseEvidence', 'xpEvents'] as const)
         for (const r of await ctx.db.query(t).withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect()) await ctx.db.delete(r._id);
       await ctx.db.delete(c._id);
     }
@@ -150,6 +151,13 @@ export const reset = mutation({
     }
     // Uploaded-but-unused demo photos are attached so the orphan cleanup does not remove them mid-demo.
     for (const id of keep) await ctx.db.patch(id, { attached: true });
+
+    // Demo complaints that a department accepted are treated as moderated genuine (labelled as demo),
+    // then XP for the seeded activity is credited through the same ledger rules as real activity.
+    for (const c of await ctx.db.query('complaints').withIndex('by_demo', (q) => q.eq('demo', true)).collect()) {
+      if (c.status !== 'REPORTED') await ctx.db.patch(c._id, { moderation: 'genuine', moderatedBy: 'system', moderatedAt: c.createdAt + 6 * H, moderationNote: 'Demo record' });
+      await backfillComplaint(ctx, (await ctx.db.get(c._id))!);
+    }
 
     await audit(ctx, { actorId: admin._id, action: 'demo_reset', note: `Demo data reset: ${SPECS.length} demo complaints.` });
     return SPECS.length;

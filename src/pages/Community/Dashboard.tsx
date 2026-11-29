@@ -6,6 +6,7 @@ import { isOverdue, isUnresolved, canVerify } from '../../services/verification/
 import { ComplaintTable } from '../../components/complaints/ComplaintTable';
 import { Empty, PageHeader, SectionTitle, Stat, StatusBadge } from '../../components/common/ui';
 import { relTime, STATUS_META } from '../../utils/format';
+import { XpDashboardSummary } from '../../components/xp/Xp';
 
 function Activity_({ complaints, users, limit = 8 }: { complaints: Complaint[]; users: User[]; limit?: number }) {
   const rows = complaints
@@ -107,6 +108,7 @@ export default function Dashboard() {
         <Stat label="Awaiting verification" value={count((c) => c.status === 'PENDING_VERIFICATION')} hint={`${toVerify.length} you can verify`} />
         <Stat label="Verified fixes" value={count((c) => c.status === 'VERIFIED_FIXED')} tone="ok" />
       </div>
+      <XpDashboardSummary />
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-5">
         <div className="card"><SectionTitle right={<Link to="/app/complaints" className="link text-[12px]">View all</Link>}>Recent complaints</SectionTitle><ComplaintTable items={byRecent.slice(0, 7)} /></div>
         <div className="card"><SectionTitle>Your reports</SectionTitle>

@@ -21,10 +21,13 @@ import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as lib_verificationEngine from "../lib/verificationEngine.js";
 import type * as lib_xp from "../lib/xp.js";
+import type * as lib_xpBackfill from "../lib/xpBackfill.js";
+import type * as moderation from "../moderation.js";
 import type * as rewards from "../rewards.js";
 import type * as storage from "../storage.js";
 import type * as users from "../users.js";
 import type * as verifications from "../verifications.js";
+import type * as xp from "../xp.js";
 
 import type {
   ApiFromModules,
@@ -46,10 +49,13 @@ declare const fullApi: ApiFromModules<{
   "lib/validators": typeof lib_validators;
   "lib/verificationEngine": typeof lib_verificationEngine;
   "lib/xp": typeof lib_xp;
+  "lib/xpBackfill": typeof lib_xpBackfill;
+  moderation: typeof moderation;
   rewards: typeof rewards;
   storage: typeof storage;
   users: typeof users;
   verifications: typeof verifications;
+  xp: typeof xp;
 }>;
 
 /**

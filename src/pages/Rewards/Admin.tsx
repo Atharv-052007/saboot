@@ -8,6 +8,7 @@ import { errorMessage } from '../../lib/convex';
 import { Empty, Modal, Notice, PageHeader, SectionTitle, Spinner, useToast } from '../../components/common/ui';
 import { cx, fmtDate } from '../../utils/format';
 import { CATEGORY_LABEL, KIND_ICON, StatePill } from './index';
+import { SHORT } from '../../components/xp/Xp';
 
 type Overview = NonNullable<FunctionReturnType<typeof api.rewards.adminOverview>>;
 type Reward = Overview['rewards'][number];
@@ -212,7 +213,7 @@ function Members({ o }: { o: Overview }) {
             <tr key={m.id}>
               <td><div className="font-medium">{m.name}{flagged.has(m.id) && <AlertTriangle className="w-3.5 h-3.5 text-warn inline ml-1.5" />}</div><div className="text-[12px] text-ink-3">{m.email}</div></td>
               <td className="text-right tabular-nums font-medium">{m.xp}</td>
-              <td className="hidden md:table-cell text-[12px] text-ink-3">{m.breakdown.filter((b) => b.count).map((b) => `${b.label.split(' ')[0]} ${b.xp > 0 ? '+' : ''}${b.xp}`).join(' · ') || '—'}</td>
+              <td className="hidden md:table-cell text-[12px] text-ink-3">{m.breakdown.filter((b) => b.count).map((b) => `${SHORT[b.key] ?? b.label} ${b.xp > 0 ? '+' : ''}${b.xp}`).join(' · ') || '—'}</td>
               <td>{m.suspended ? <span className="text-bad text-[12px]">Suspended</span> : m.hold ? <span className="text-warn text-[12px]" title={m.holdReason ?? ''}>Under review</span> : <span className="text-ink-3 text-[12px]">Eligible</span>}</td>
               <td className="text-right"><button className="btn-ghost btn-sm" onClick={() => { setSel(m); setAmt(''); setWhy(''); }}>Review</button></td>
             </tr>

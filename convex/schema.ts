@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { authTables } from '@convex-dev/auth/server';
-import { vArea, vCategory, vChampionCategory, vCheck, vLocation, vPhotoPurpose, vRedemptionStatus, vRewardKind, vRole, vStatus, vVote } from './lib/validators';
+import { vArea, vCategory, vChampionCategory, vCheck, vLocation, vPhotoPurpose, vRedemptionStatus, vRewardKind, vRole, vStatus, vVote, vXpActivity } from './lib/validators';
 
 export default defineSchema({
   ...authTables,
@@ -51,6 +51,12 @@ export default defineSchema({
     assignedAt: v.optional(v.number()),
     slaHours: v.number(),
     verifiedAt: v.optional(v.number()),
+    /** Moderation: a complaint earns reporter XP only once marked genuine. */
+    moderation: v.optional(v.union(v.literal('pending'), v.literal('genuine'), v.literal('rejected'))),
+    moderatedBy: v.optional(v.union(v.id('users'), v.literal('system'))),
+    moderatedAt: v.optional(v.number()),
+    moderationNote: v.optional(v.string()),
+    evidenceAccepted: v.optional(v.boolean()),
     demo: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -105,6 +111,9 @@ export default defineSchema({
     verdict: vVote,
     explanation: v.string(),
     at: v.number(),
+    /** Set when a moderator accepts the explanation as genuinely useful. */
+    helpfulBy: v.optional(v.id('users')),
+    helpfulAt: v.optional(v.number()),
   })
     .index('by_complaint', ['complaintId'])
     .index('by_evidence', ['evidenceId'])
@@ -192,6 +201,50 @@ export default defineSchema({
     .index('by_status', ['status']),
 
   xpAdjustments: defineTable({ userId: v.id('users'), amount: v.number(), reason: v.string(), byAdmin: v.id('users'), at: v.number() }).index('by_user', ['userId']),
+
+  /**
+   * Append-only XP ledger. `key` is a unique event ID (e.g. "verify:<evidenceId>:<userId>") so the same
+   * activity can never be credited twice. Corrections are separate reversal rows, never edits.
+   */
+  xpEvents: defineTable({
+    userId: v.id('users'),
+    key: v.string(),
+    activity: vXpActivity,
+    xp: v.number(),
+    reason: v.string(),
+    complaintId: v.optional(v.id('complaints')),
+    complaintCode: v.optional(v.string()),
+    actorId: v.union(v.id('users'), v.literal('system')),
+    reversalOf: v.optional(v.id('xpEvents')),
+    at: v.number(),
+  })
+    .index('by_key', ['key'])
+    .index('by_user', ['userId'])
+    .index('by_complaint', ['complaintId']),
+
+  notifications: defineTable({
+    userId: v.id('users'),
+    kind: v.union(v.literal('xp'), v.literal('level'), v.literal('milestone'), v.literal('achievement')),
+    title: v.string(),
+    body: v.string(),
+    read: v.boolean(),
+    at: v.number(),
+  }).index('by_user', ['userId']),
+
+  /** Additional evidence submitted by community members on disputed or unverified closures. */
+  caseEvidence: defineTable({
+    complaintId: v.id('complaints'),
+    userId: v.id('users'),
+    note: v.string(),
+    photoId: v.optional(v.id('photos')),
+    status: v.union(v.literal('pending'), v.literal('accepted'), v.literal('rejected')),
+    reviewedBy: v.optional(v.id('users')),
+    reviewedAt: v.optional(v.number()),
+    reviewNote: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index('by_complaint', ['complaintId'])
+    .index('by_user', ['userId']),
 
   champions: defineTable({
     month: v.string(),

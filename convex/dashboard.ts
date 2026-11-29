@@ -45,13 +45,15 @@ export const snapshot = query({
     for (const c of rows) {
       const hidden = c.anonymous && !isAdmin && c.reporterId !== viewer._id;
       const actor = (id: Id<'users'> | 'system') => (hidden && id === c.reporterId ? ANON : id);
-      const [evs, logs, escs, votes] = await Promise.all([
+      const [evs, logs, escs, votes, cases] = await Promise.all([
         ctx.db.query('evidence').withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect(),
         ctx.db.query('auditLogs').withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect(),
         ctx.db.query('escalations').withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect(),
         ctx.db.query('verifications').withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect(),
+        ctx.db.query('caseEvidence').withIndex('by_complaint', (q) => q.eq('complaintId', c._id)).collect(),
       ]);
       if (c.beforePhotoId) photoIds.add(c.beforePhotoId);
+      for (const ce of cases) if (ce.photoId) photoIds.add(ce.photoId);
       evs.sort((x, y) => x.round - y.round);
       for (const e of evs) {
         if (e.photoId) photoIds.add(e.photoId);
@@ -92,9 +94,13 @@ export const snapshot = query({
               formattedAddress: c.location.formattedAddress ?? null, selectedAt: iso(c.location.selectedAt), source: c.location.source,
             }
           : null,
+        moderation: c.moderation ?? 'pending',
+        moderationNote: c.moderationNote ?? null,
+        evidenceAccepted: !!c.evidenceAccepted,
+        caseEvidence: cases.map((ce) => ({ id: ce._id, userId: actor(ce.userId), note: ce.note, photoId: ce.photoId ?? null, status: ce.status, reviewNote: ce.reviewNote ?? null, at: iso(ce.at) })),
       });
       for (const vt of votes)
-        verifications.push({ id: vt._id, complaintId: c.code, evidenceId: vt.evidenceId, userId: vt.verifierId, vote: vt.verdict, comment: vt.explanation, at: iso(vt.at) });
+        verifications.push({ id: vt._id, complaintId: c.code, evidenceId: vt.evidenceId, userId: vt.verifierId, vote: vt.verdict, comment: vt.explanation, at: iso(vt.at), helpful: !!vt.helpfulBy });
     }
 
     const photos: Record<string, Photo> = {};

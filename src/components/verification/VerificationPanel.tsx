@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Lock, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import type { Complaint, User, Verification, Vote } from '../../types';
 import { canVerify, computeVerdict, latestEvidence, votesForRound, VERDICT_STATUSES, VOTES_REQUIRED } from '../../services/verification/verdict';
-import { submitVerification } from '../../store';
+import { markExplanationHelpful, submitVerification } from '../../store';
 import { CheckIcon, Modal, Notice, SectionTitle, VerdictStamp, useToast } from '../common/ui';
 import { cx, fmtDate, STATUS_META } from '../../utils/format';
 
@@ -26,6 +26,11 @@ export function VerificationPanel({ complaint, verifications, viewer, users }: {
   const [comment, setComment] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [sending, setSending] = useState(false);
+
+  async function markHelpful(id: string) {
+    const r = await markExplanationHelpful(id);
+    toast(r.ok ? 'ok' : 'bad', r.ok ? 'Explanation accepted. The verifier was credited.' : r.error);
+  }
 
   async function send() {
     if (!vote || sending) return;
@@ -73,6 +78,8 @@ export function VerificationPanel({ complaint, verifications, viewer, users }: {
                     <div className={cx('font-semibold mt-0.5 flex items-center gap-1', v.vote === 'FIXED' ? 'text-ok' : 'text-bad')}>{v.vote === 'FIXED' ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}{v.vote === 'FIXED' ? 'Fixed' : 'Not fixed'}</div>
                     <div className="text-ink-3 mt-0.5">{displayName(v.userId, viewer, users)} · {fmtDate(v.at)}</div>
                     {v.comment && <div className="text-ink-2 mt-1">"{v.comment}"</div>}
+                    {v.helpful ? <div className="text-[11.5px] text-ok mt-1 font-medium">Accepted as helpful</div>
+                      : viewer.role === 'admin' && v.comment.trim().length >= 10 && <button className="link text-[11.5px] mt-1" onClick={() => markHelpful(v.id)} data-testid="mark-helpful">Accept explanation as helpful</button>}
                   </>
                 ) : <div className="text-ink-4 mt-0.5">Awaiting an independent member</div>}
               </div>
