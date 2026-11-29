@@ -1,0 +1,133 @@
+# SABOOT
+
+**Know the risks. Report the problem. Verify the fix.**
+
+### Live app: **https://saboot-chi.vercel.app**
+
+Built for **Pune Hacks by Nerds Room**, problem statement **PS01 — SafeRoute** (women, safety and public spaces).
+
+SABOOT ("proof") is a public-space accountability platform. Residents report unsafe infrastructure such as dead streetlights, broken footpaths and unlit underpasses. Departments repair them and upload evidence. A complaint only becomes **Verified Fixed** after two *independent* community members confirm the repair.
+
+> A complaint cannot become a verified repair just because an authority marks it completed.
+
+---
+
+## Try it
+
+Open **https://saboot-chi.vercel.app/login** and either create an account or pick a demo identity (password `demo1234`).
+
+| Demo account | Role |
+| --- | --- |
+| asha / rohan / meera / kabir / sana `@demo.saboot` | Community members |
+| electrical@demo.saboot | Authority: PMC Electrical |
+| roads@demo.saboot | Authority: PMC Roads |
+| admin@demo.saboot | Platform admin |
+
+Demo accounts can only act on demo records, so they cannot alter real community data.
+
+**Suggested walkthrough**
+1. Sign in as a community member and report an issue with a photo.
+2. Sign in as the matching authority, then accept the complaint, start work and submit an after-repair photo. Try the "Reused old photo" sample and watch the integrity checks flag it.
+3. Sign in as two *other* community members and verify the repair. The verdict is calculated on the server and updates live for everyone.
+
+## Verification rules (enforced on the server)
+
+- The original reporter cannot verify their own complaint.
+- The authority that submitted the evidence cannot verify it. Authority and admin accounts cannot vote.
+- One vote per user per evidence submission.
+- 2 × Fixed → **Verified Fixed**
+- 2 × Not fixed → **Closure Not Verified**
+- Conflicting votes → **Disputed**
+- 1 vote → **Pending Community Verification**
+- If two members say Fixed but a photo integrity check failed, the result is **Disputed**.
+- Departments can never set a verdict status themselves.
+
+### Photo integrity checks
+
+Each repair photo is compared against every stored photo. Three checks are shown:
+
+- **Exact duplicate:** SHA-256 hash comparison.
+- **Visual similarity:** perceptual hash.
+- **Capture date:** EXIF date compared with the report date.
+
+These are *supportive signals only*. A flag does not prove fraud, and a pass does not prove a repair happened.
+
+## Features
+
+- Real email/password authentication (Convex Auth) with server-assigned roles: community, authority, admin.
+- Complaint reporting with photo upload to Convex File Storage and optional device location (asked for only on click).
+- Authority work queue, status updates and repair evidence submission.
+- Independent community verification with automatic verdicts.
+- Disputed-closure ledger, escalation queue, corridor comparison and night-walk audit, all computed from live data.
+- Real-time updates through Convex reactive queries, with no refresh needed.
+- Admin role management and account suspension, an append-only audit log, and rate limiting.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 18, Vite, TypeScript, Tailwind CSS, React Router, Lucide |
+| Backend | Convex (database, functions, file storage, cron jobs) |
+| Auth | `@convex-dev/auth` (Password provider) |
+| Hosting | Vercel (frontend), Convex Cloud (backend) |
+
+## Project structure
+
+```
+convex/                 Backend
+  schema.ts             Tables and indexes
+  auth.ts               Auth and role initialisation
+  complaints.ts         Report and authority status updates
+  evidence.ts           Repair evidence and integrity checks
+  verifications.ts      Voting and verdict calculation
+  escalation.ts         Escalations
+  users.ts              Admin role and status management
+  dashboard.ts          Live snapshot query and feedback
+  storage.ts            Upload URLs and photo registration
+  demo.ts               Demo accounts and demo data reset
+  lib/                  Permissions, validators, verification engine
+src/                    Frontend
+  services/verification/verdict.ts   Shared verdict rules (unit tested)
+  store/                Client store backed by Convex
+  pages/                App screens
+scripts/                Auth key setup and server-side security checks
+tests/                  Unit tests
+```
+
+## Run locally
+
+```bash
+npm install
+npx convex dev          # creates or links a Convex deployment and writes .env.local
+node scripts/setup-auth-keys.mjs
+npx convex env set SITE_URL http://localhost:5173
+npx convex run demo:ensureDemoUsers
+npm run dev
+```
+
+Then sign in as `admin@demo.saboot` and use **Users & roles → Reset demo data** to load the demo dataset.
+
+Optional: set `SABOOT_ADMIN_EMAILS` (comma-separated) on the Convex deployment. Accounts that sign up with those emails become admins.
+
+## Tests
+
+```bash
+npm test                # verdict rule unit tests
+npm run build           # typecheck and production build
+```
+
+## Deploy
+
+```bash
+npx convex deploy -y
+npx vercel deploy --prod
+```
+
+Set `VITE_CONVEX_URL` in Vercel to the production Convex URL.
+
+## Limitations
+
+- Email addresses are not verified (no email provider is configured).
+- The perceptual hash and EXIF date are computed in the uploader's browser. Only the stored-file hash is computed by the server.
+- Escalations are recorded inside SABOOT only. Nothing is sent to any municipal office.
+- Demo complaints and identities are fictional and labelled **DEMO**.
