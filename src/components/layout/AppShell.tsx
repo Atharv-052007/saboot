@@ -1,0 +1,116 @@
+import { useState, type ReactNode } from 'react';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AlertOctagon, ArrowUpRight, ClipboardList, FilePlus2, Gauge, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
+import type { Role } from '../../types';
+import { currentUser, logout, useStore } from '../../store';
+import { cx } from '../../utils/format';
+import { Logo } from '../common/ui';
+
+interface Item { to: string; label: string; icon: ReactNode; roles: Role[] }
+const NAV: { group: string; items: Item[] }[] = [
+  {
+    group: 'Workspace',
+    items: [
+      { to: '/app', label: 'Dashboard', icon: <Gauge className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
+      { to: '/app/report', label: 'Report an issue', icon: <FilePlus2 className="w-4 h-4" />, roles: ['community'] },
+      { to: '/app/complaints', label: 'All complaints', icon: <ClipboardList className="w-4 h-4" />, roles: ['community', 'admin'] },
+      { to: '/app/verify', label: 'Verify repairs', icon: <ShieldCheck className="w-4 h-4" />, roles: ['community'] },
+      { to: '/app/queue', label: 'Work queue', icon: <Inbox className="w-4 h-4" />, roles: ['authority'] },
+    ],
+  },
+  {
+    group: 'Accountability',
+    items: [
+      { to: '/app/disputed', label: 'Disputed ledger', icon: <Scale className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
+      { to: '/app/escalations', label: 'Escalations', icon: <ArrowUpRight className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
+      { to: '/app/corridors', label: 'Corridor comparison', icon: <Map className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
+      { to: '/app/night-walk', label: 'Night-walk audit', icon: <MoonStar className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
+    ],
+  },
+  { group: 'Platform', items: [{ to: '/app/users', label: 'Users & roles', icon: <Users className="w-4 h-4" />, roles: ['admin'] }] },
+];
+
+const ROLE_LABEL: Record<Role, string> = { community: 'Community member', authority: 'Authority', admin: 'Platform admin' };
+
+export function RequireAuth() {
+  const user = useStore((s) => currentUser(s));
+  const loc = useLocation();
+  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  return <AppShell />;
+}
+
+/** Route-level permission check. Store actions re-check permissions independently. */
+export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
+  const user = useStore((s) => currentUser(s));
+  if (!user || !roles.includes(user.role))
+    return (
+      <div className="card card-pad max-w-lg mx-auto mt-10 text-center">
+        <AlertOctagon className="w-6 h-6 mx-auto text-bad" />
+        <h1 className="text-[17px] font-semibold mt-3">You do not have access to this page</h1>
+        <p className="text-ink-3 mt-1.5">This area is restricted to {roles.map((r) => ROLE_LABEL[r].toLowerCase()).join(' or ')} accounts. You are signed in as {user ? ROLE_LABEL[user.role].toLowerCase() : 'a guest'}.</p>
+        <NavLink to="/app" className="btn-secondary mt-5">Back to dashboard</NavLink>
+      </div>
+    );
+  return <>{children}</>;
+}
+
+function AppShell() {
+  const user = useStore((s) => currentUser(s))!;
+  const persistent = useStore((s) => s.persistent);
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+
+  const side = (
+    <nav className="flex flex-col h-full">
+      <div className="px-5 h-14 flex items-center border-b border-white/10"><Logo inverse /></div>
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        {NAV.map((g) => {
+          const items = g.items.filter((i) => i.roles.includes(user.role));
+          if (!items.length) return null;
+          return (
+            <div key={g.group}>
+              <div className="px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40">{g.group}</div>
+              {items.map((i) => (
+                <NavLink key={i.to} to={i.to} end={i.to === '/app'} onClick={() => setOpen(false)}
+                  className={({ isActive }) => cx('flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] transition-colors', isActive ? 'bg-white text-ink font-medium' : 'text-white/75 hover:text-white hover:bg-white/10')}>
+                  {i.icon}{i.label}
+                </NavLink>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      <div className="p-3 border-t border-white/10">
+        <div className="px-2.5 py-2">
+          <div className="text-[13px] text-white font-medium truncate">{user.name}</div>
+          <div className="text-[11.5px] text-white/50 truncate">{ROLE_LABEL[user.role]} · {user.affiliation}</div>
+        </div>
+        <button className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-white/75 hover:text-white hover:bg-white/10" onClick={() => { logout(); nav('/login'); }}>
+          <LogOut className="w-4 h-4" />Switch account
+        </button>
+      </div>
+    </nav>
+  );
+
+  return (
+    <div className="min-h-screen lg:pl-[248px]">
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-[248px] bg-ink">{side}</aside>
+      {open && (
+        <div className="lg:hidden fixed inset-0 z-40">
+          <div className="absolute inset-0 bg-ink/50" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-[264px] bg-ink fade-up">{side}</aside>
+        </div>
+      )}
+      <header className="sticky top-0 z-30 h-14 bg-paper/90 backdrop-blur border-b border-line flex items-center gap-3 px-4 lg:px-8">
+        <button className="lg:hidden btn-ghost btn-sm !px-1.5" onClick={() => setOpen((o) => !o)} aria-label="Open navigation">{open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}</button>
+        <div className="lg:hidden"><Logo /></div>
+        <div className="hidden lg:block text-[12px] text-ink-3">Pune · Prototype environment with local demo data. Not connected to any municipal system.</div>
+        <div className="ml-auto flex items-center gap-2">
+          {!persistent && <span className="text-[11.5px] text-warn">Storage unavailable — changes last until you close this tab</span>}
+          <span className="hidden sm:inline-flex h-7 items-center px-2.5 rounded border border-line-2 bg-white text-[12px] text-ink-2">{ROLE_LABEL[user.role]}</span>
+        </div>
+      </header>
+      <main className="px-4 lg:px-8 py-6 lg:py-8 max-w-[1240px]"><Outlet /></main>
+    </div>
+  );
+}
