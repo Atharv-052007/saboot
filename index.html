@@ -2,12 +2,65 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SABOOT � Verified closure for public-space complaints</title>
+    <title>SABOOT – Report unsafe public spaces in Maharashtra and verify every repair</title>
+    <meta name="description" content="SABOOT is a civic-tech platform for Maharashtra. Residents report unsafe streetlights, footpaths and underpasses on a map, departments upload repair proof, and two independent community members must verify the fix before it counts as resolved." />
+    <meta name="keywords" content="SABOOT, civic tech, Maharashtra, Pune, women safety, SafeRoute, streetlight complaint, public space safety, community verification, Pune Hacks" />
+    <link rel="canonical" href="https://saboot-chi.vercel.app/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#1F4FFF" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SABOOT" />
+    <meta property="og:title" content="SABOOT – Verified closure for public-space complaints" />
+    <meta property="og:description" content="Report unsafe public infrastructure in Maharashtra. A complaint is closed only after two independent residents verify the repair." />
+    <meta property="og:url" content="https://saboot-chi.vercel.app/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="SABOOT – Verified closure for public-space complaints" />
+    <meta name="twitter:description" content="Report it. Repair it. Prove it. Community-verified civic repairs for Maharashtra." />
+
+    <link rel="preconnect" href="https://expert-flamingo-783.convex.cloud" crossorigin />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM summary" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "SABOOT",
+        "url": "https://saboot-chi.vercel.app/",
+        "applicationCategory": "GovernmentApplication",
+        "operatingSystem": "Web",
+        "areaServed": { "@type": "State", "name": "Maharashtra, India" },
+        "description": "Public-space accountability platform. Residents report unsafe infrastructure, departments upload repair evidence, and two independent community members verify each repair. Includes photo integrity checks, fake-report prevention with appeals, and an XP rewards system.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
+        "codeRepository": "https://github.com/Atharv-052007/saboot",
+        "keywords": "civic tech, women safety, SafeRoute, Pune Hacks, community verification"
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Static summary for crawlers and no-JS readers. React replaces it when the app loads. -->
+      <main style="font:15px/1.6 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#1a1a2e">
+        <h1>SABOOT – Know the risks. Report the problem. Verify the fix.</h1>
+        <p>SABOOT ("proof") is a public-space accountability platform for Maharashtra, built for Pune Hacks (problem statement PS01 SafeRoute: women, safety and public spaces). A complaint cannot become a verified repair just because an authority marks it completed.</p>
+        <h2>How it works</h2>
+        <ol>
+          <li><strong>Report:</strong> a resident pins the exact location on a Maharashtra map and attaches a photo.</li>
+          <li><strong>Moderate:</strong> an admin or the responsible department classifies the report as genuine, duplicate, insufficient evidence or fake.</li>
+          <li><strong>Repair:</strong> the department fixes the problem and uploads an after-repair photo, which is checked for reuse (SHA-256), edits (perceptual hash) and capture date (EXIF).</li>
+          <li><strong>Verify:</strong> two independent community members, never the reporter or the repairing authority, vote Fixed or Not fixed. Two Fixed votes give Verified Fixed; conflicting votes give Disputed.</li>
+          <li><strong>Reward:</strong> verified contributions earn XP, levels, badges and milestone rewards.</li>
+        </ol>
+        <h2>Fake report prevention</h2>
+        <p>The app automatically flags suspicious reports (bursts, copy-pasted text, reused photos), but only a human admin can confirm a report as fake, with recorded evidence. Penalties are progressive: a warning, then 7-day, 30-day and 90-day suspensions, then permanent-suspension review. Every penalty can be appealed, and an approved appeal restores the account and XP.</p>
+        <h2>Technology</h2>
+        <p>React, TypeScript, Vite and Tailwind on Vercel; Convex for the realtime database, server functions, authentication and file storage; Leaflet with OpenStreetMap for maps.</p>
+        <p><a href="/login">Open the app</a> · <a href="https://github.com/Atharv-052007/saboot">Source code on GitHub</a> · <a href="/llms.txt">Plain-text summary</a></p>
+        <noscript><p>JavaScript is required to use the interactive app.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
