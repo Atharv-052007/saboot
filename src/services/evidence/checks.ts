@@ -1,7 +1,7 @@
 import type { Complaint, EvidenceCheck, Photo } from '../../types';
-import { hamming } from '../hashing/image';
+import { hamming, NEAR_DUP_THRESHOLD } from './hamming';
 
-export const NEAR_DUP_THRESHOLD = 5;
+export { NEAR_DUP_THRESHOLD };
 const DAY = 86_400_000;
 
 function fmt(iso: string) {

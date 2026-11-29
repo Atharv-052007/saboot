@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Inbox, RotateCcw, Scale, ShieldCheck, Users as UsersIcon } from 'lucide-react';
-import type { Complaint } from '../../types';
-import { currentUser, resetDemo, useStore } from '../../store';
+import type { Complaint, Role, User } from '../../types';
+import { currentUser, resetDemo, setUserRole, setUserStatus, useStore } from '../../store';
+import { DEPARTMENTS } from '../../data/seed';
 import { canVerify, computeVerdict, isOverdue, latestEvidence, votesForRound } from '../../services/verification/verdict';
 import { ComplaintTable } from '../../components/complaints/ComplaintTable';
 import { PhotoFrame } from '../../components/evidence/EvidencePanel';
-import { DemoTag, Empty, Modal, PageHeader, SectionTitle, StatusBadge, useToast } from '../../components/common/ui';
+import { DemoTag, Empty, Modal, PageHeader, SectionTitle, Spinner, StatusBadge, useToast } from '../../components/common/ui';
 import { cx, fmtDate, relTime } from '../../utils/format';
 
 export function VerifyQueue() {
@@ -153,8 +154,41 @@ export function Escalations() {
   );
 }
 
+function RoleEditor({ u, me }: { u: User; me: User }) {
+  const toast = useToast();
+  const [role, setRole] = useState<Role>(u.role);
+  const [dept, setDept] = useState<string>(u.role === 'authority' ? u.affiliation : DEPARTMENTS[0]);
+  const [busy, setBusy] = useState(false);
+  const locked = u.id === me.id || !!u.isDemo !== !!me.isDemo;
+  const dirty = role !== u.role || (role === 'authority' && dept !== u.affiliation);
+  async function save() {
+    setBusy(true);
+    const r = await setUserRole(u.id, role, role === 'authority' ? dept : role === 'community' ? (u.role === 'community' ? u.affiliation : undefined) : undefined);
+    setBusy(false);
+    toast(r.ok ? 'ok' : 'bad', r.ok ? `${u.name} is now ${role}.` : r.error);
+  }
+  async function toggle() {
+    setBusy(true);
+    const r = await setUserStatus(u.id, u.suspended ? 'active' : 'suspended');
+    setBusy(false);
+    toast(r.ok ? 'ok' : 'bad', r.ok ? (u.suspended ? 'Account reactivated.' : 'Account suspended.') : r.error);
+  }
+  if (locked) return <span className="capitalize">{u.role}{u.suspended && <span className="text-bad"> · suspended</span>}</span>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <select className="input !h-8 !w-auto text-[12.5px]" value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label={`Role for ${u.name}`}>
+        <option value="community">community</option><option value="authority">authority</option><option value="admin">admin</option>
+      </select>
+      {role === 'authority' && <select className="input !h-8 !w-auto text-[12.5px]" value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department">{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</select>}
+      {dirty && <button className="btn-primary btn-sm" onClick={save} disabled={busy}>Save</button>}
+      <button className="btn-ghost btn-sm" onClick={toggle} disabled={busy}>{u.suspended ? 'Reactivate' : 'Suspend'}</button>
+    </div>
+  );
+}
+
 export function UsersPage() {
   const data = useStore((s) => s.data)!;
+  const me = useStore((s) => currentUser(s))!;
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -164,21 +198,22 @@ export function UsersPage() {
     const r = await resetDemo();
     setBusy(false);
     setConfirm(false);
-    toast(r.ok ? 'ok' : 'bad', r.ok ? 'Demo data restored.' : r.error);
+    toast(r.ok ? 'ok' : 'bad', r.ok ? `Demo data restored (${r.value} demo complaints).` : r.error);
   }
+  const sorted = [...data.users].sort((a, b) => Number(!!a.isDemo) - Number(!!b.isDemo) || a.name.localeCompare(b.name));
   return (
     <>
-      <PageHeader eyebrow="Platform" title="Users and roles" desc="Demo identities in this environment and their activity." actions={<button className="btn-secondary" onClick={() => setConfirm(true)}><RotateCcw className="w-4 h-4" />Reset demo data</button>} />
+      <PageHeader eyebrow="Platform" title="Users and roles" desc="Accounts and their activity. Roles are changed here by an admin and enforced by the server; nobody can change their own role." actions={<button className="btn-secondary" onClick={() => setConfirm(true)} data-testid="reset-demo"><RotateCcw className="w-4 h-4" />Reset demo data</button>} />
       <div className="card overflow-x-auto">
         <table className="table"><thead><tr><th>Name</th><th>Role</th><th className="hidden md:table-cell">Affiliation</th><th className="text-right">Reports</th><th className="text-right">Verifications</th><th className="text-right">Evidence</th></tr></thead><tbody>
-          {data.users.map((u) => { const s = stat(u.id); return (
-            <tr key={u.id}><td><div className="font-medium">{u.name}</div><div className="text-[12px] text-ink-3">{u.email}</div></td><td className="capitalize">{u.role}</td><td className="hidden md:table-cell text-ink-2">{u.affiliation}</td><td className="text-right tabular-nums">{s.reports}</td><td className="text-right tabular-nums">{s.votes}</td><td className="text-right tabular-nums">{s.evidence}</td></tr>
+          {sorted.map((u) => { const s = stat(u.id); return (
+            <tr key={u.id}><td><div className="font-medium flex items-center gap-1.5">{u.name}{u.isDemo && <span className="text-[10px] font-semibold text-ink-4">DEMO</span>}</div><div className="text-[12px] text-ink-3">{u.email}</div></td><td><RoleEditor u={u} me={me} /></td><td className="hidden md:table-cell text-ink-2">{u.affiliation}</td><td className="text-right tabular-nums">{s.reports}</td><td className="text-right tabular-nums">{s.votes}</td><td className="text-right tabular-nums">{s.evidence}</td></tr>
           ); })}
         </tbody></table>
       </div>
-      <p className="text-[12px] text-ink-4 mt-3 flex items-center gap-1.5"><UsersIcon className="w-3.5 h-3.5" />Identities are simulated. A production system would require verified accounts to prevent one person voting under several names.</p>
-      <Modal open={confirm} onClose={() => setConfirm(false)} title="Reset demo data?" footer={<><button className="btn-secondary" onClick={() => setConfirm(false)}>Cancel</button><button className="btn-danger" onClick={reset} disabled={busy}>Reset everything</button></>}>
-        <p className="text-[13px]">All complaints, photos and verifications created in this browser will be deleted and replaced with the original demo data. This cannot be undone.</p>
+      <p className="text-[12px] text-ink-4 mt-3 flex items-center gap-1.5"><UsersIcon className="w-3.5 h-3.5" />Demo identities share a public password, so they can only act on demo records. Email addresses are not verified in this deployment.</p>
+      <Modal open={confirm} onClose={() => setConfirm(false)} title="Reset demo data?" footer={<><button className="btn-secondary" onClick={() => setConfirm(false)}>Cancel</button><button className="btn-danger" onClick={reset} disabled={busy} data-testid="confirm-reset">{busy && <Spinner />}Reset demo records</button></>}>
+        <p className="text-[13px]">All demo complaints, demo photos and their verifications will be deleted and rebuilt from the original demo dataset. Records created by real accounts are not touched.</p>
       </Modal>
     </>
   );

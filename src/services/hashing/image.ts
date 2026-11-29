@@ -127,14 +127,10 @@ export async function fileFromUrl(url: string, name: string): Promise<File> {
   return new File([await res.blob()], name, { type: 'image/jpeg' });
 }
 
-export function hamming(a: string, b: string): number {
-  let d = 0;
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    let x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
-    while (x) {
-      d += x & 1;
-      x >>= 1;
-    }
-  }
-  return d;
+export { hamming } from '../evidence/hamming';
+
+/** Converts a re-encoded data URL back into a JPEG blob for cloud upload. */
+export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
+  const res = await fetch(dataUrl);
+  return res.blob();
 }

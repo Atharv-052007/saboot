@@ -63,7 +63,7 @@ export default function Dashboard() {
     const closedAttempts = count((c) => ['VERIFIED_FIXED', 'NOT_VERIFIED', 'DISPUTED'].includes(c.status));
     return (
       <>
-        <PageHeader eyebrow="Platform overview" title="Accountability at a glance" desc="All figures are computed live from the complaint records stored in this browser." />
+        <PageHeader eyebrow="Platform overview" title="Accountability at a glance" desc="All figures are computed live from the shared complaint records and update as residents and departments act." />
         <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
           <Stat label="Total complaints" value={cs.length} />
           <Stat label="Newly reported" value={count((c) => c.status === 'REPORTED')} />

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Info, MoonStar, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AlertTriangle, Crosshair, Info, MoonStar, ThumbsDown, ThumbsUp } from 'lucide-react';
 import type { Area, Category } from '../../types';
 import { AREAS, CATEGORIES } from '../../data/seed';
 import { recordConfidence, useStore } from '../../store';
@@ -54,17 +54,20 @@ export function NightWalk() {
   const data = useStore((s) => s.data)!;
   const toast = useToast();
   const [area, setArea] = useState<Area>('Kothrud');
-  const [voted, setVoted] = useState<Record<string, boolean>>({});
+  const [sending, setSending] = useState(false);
   const ins = areaInsights(data.complaints, area);
   const night = ins.unresolved.filter((c) => LIGHTING.includes(c.category));
   const conf = data.confidence;
   const pct = conf.yes + conf.no ? Math.round((conf.yes / (conf.yes + conf.no)) * 100) : 0;
+  const located = night.filter((c) => c.latitude != null && c.longitude != null).length;
+  const demoCount = night.filter((c) => c.demo).length;
 
-  function tap(yes: boolean) {
-    if (voted[area]) return;
-    const r = recordConfidence(yes);
+  async function tap(yes: boolean) {
+    if (conf.answered || sending) return;
+    setSending(true);
+    const r = await recordConfidence(yes);
+    setSending(false);
     if (!r.ok) return toast('bad', r.error);
-    setVoted((v) => ({ ...v, [area]: true }));
     toast('ok', 'Thanks. Your answer was recorded anonymously.');
   }
 
@@ -74,7 +77,7 @@ export function NightWalk() {
 
   return (
     <>
-      <PageHeader eyebrow="Before you travel" title="Night-walk audit" desc="A plain view of reported lighting and infrastructure problems by area, to help plan an evening route. No location is requested or tracked." actions={<DemoTag />} />
+      <PageHeader eyebrow="Before you travel" title="Night-walk audit" desc="A plain view of reported lighting and infrastructure problems by area, to help plan an evening route. Your location is never requested on this page." actions={<DemoTag />} />
       <Notice tone="warn" icon={<AlertTriangle className="w-4 h-4" />}>Information only, not a safety guarantee. Counts reflect what residents have reported, not every hazard.</Notice>
 
       <div className="card mt-5">
@@ -112,17 +115,18 @@ export function NightWalk() {
         </div>
         <div className="card"><SectionTitle>Unresolved after dark</SectionTitle>
           {night.length ? <ul className="divide-y divide-line">{night.map((c) => (
-            <li key={c.id} className="px-5 py-2.5 flex items-center gap-3 text-[13px]"><MoonStar className="w-4 h-4 text-ink-4 shrink-0" /><Link to={`/app/complaints/${c.id}`} className="flex-1 min-w-0 truncate hover:text-accent">{c.category === 'Harassment hotspot' ? 'Anonymous safety concern' : c.title}<span className="text-ink-3"> · {c.landmark || c.area}</span></Link><StatusBadge status={c.status} short /></li>
+            <li key={c.id} className="px-5 py-2.5 flex items-center gap-3 text-[13px]"><MoonStar className="w-4 h-4 text-ink-4 shrink-0" /><Link to={`/app/complaints/${c.id}`} className="flex-1 min-w-0 truncate hover:text-accent">{c.category === 'Harassment hotspot' ? 'Anonymous safety concern' : c.title}<span className="text-ink-3"> · {c.landmark || c.area}</span></Link>{c.demo && <span className="text-[10.5px] text-ink-4 font-semibold">DEMO</span>}{c.latitude != null && c.longitude != null && <a href={`https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=18/${c.latitude}/${c.longitude}`} target="_blank" rel="noopener noreferrer" title="Open reported coordinates" className="text-accent"><Crosshair className="w-3.5 h-3.5" /></a>}<StatusBadge status={c.status} short /></li>
           ))}</ul> : <div className="p-5 text-[13px] text-ink-3">No unresolved lighting or night-safety reports in {area}.</div>}
+          {night.length > 0 && <div className="px-5 py-3 border-t border-line text-[12px] text-ink-3">{night.length - demoCount} real report(s), {demoCount} demonstration record(s). {located} include reporter-shared coordinates.</div>}
           {ins.expired.length > 0 && <div className="px-5 py-3 border-t border-line text-[12px] text-ink-3 flex gap-2"><Info className="w-3.5 h-3.5 mt-0.5" />{ins.expired.length} older report(s) need fresh confirmation and are not counted.</div>}
         </div>
       </div>
 
       <div className="card card-pad mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="flex-1"><div className="font-medium text-[13px]">Did this help you decide on a route or time?</div><div className="text-[12px] text-ink-3">Anonymous. {pct}% of {conf.yes + conf.no} answers said yes.</div></div>
+        <div className="flex-1"><div className="font-medium text-[13px]">Did this help you decide on a route or time?</div><div className="text-[12px] text-ink-3">Anonymous, one answer per account. {conf.yes + conf.no ? `${pct}% of ${conf.yes + conf.no} answers said yes.` : 'No answers yet.'}{conf.answered && ' You have answered.'}</div></div>
         <div className="flex gap-2">
-          <button className="btn-secondary" disabled={voted[area]} onClick={() => tap(true)}><ThumbsUp className="w-4 h-4" />Yes</button>
-          <button className="btn-secondary" disabled={voted[area]} onClick={() => tap(false)}><ThumbsDown className="w-4 h-4" />No</button>
+          <button className="btn-secondary" disabled={conf.answered || sending} onClick={() => tap(true)}><ThumbsUp className="w-4 h-4" />Yes</button>
+          <button className="btn-secondary" disabled={conf.answered || sending} onClick={() => tap(false)}><ThumbsDown className="w-4 h-4" />No</button>
         </div>
       </div>
     </>

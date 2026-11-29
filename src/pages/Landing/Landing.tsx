@@ -31,7 +31,7 @@ export default function Landing() {
             <Link to="/login" className="btn-primary h-10 px-4">Try the demo<ArrowRight className="w-4 h-4" /></Link>
             <a href="#how" className="btn-secondary h-10 px-4">How verification works</a>
           </div>
-          <p className="text-[12px] text-ink-4 mt-6">Prototype with local demo data. Not connected to any municipal system. No location tracking.</p>
+          <p className="text-[12px] text-ink-4 mt-6">Includes clearly labelled demonstration records. Not connected to any municipal system. No live location tracking.</p>
         </div>
         <div className="card p-6 relative">
           <div className="flex items-center justify-between">
@@ -66,7 +66,7 @@ export default function Landing() {
           <div className="grid md:grid-cols-3 gap-6 mt-10 text-[13px]">
             <div><div className="font-semibold">Authorities cannot self-certify</div><p className="text-ink-3 mt-1">The department submits evidence. Only two independent community verifications can produce "Verified Fixed".</p></div>
             <div><div className="font-semibold">Evidence checks are shown, not hidden</div><p className="text-ink-3 mt-1">SHA-256, visual similarity and camera-date checks flag reused photos. They are supportive signals, never proof on their own.</p></div>
-            <div><div className="font-semibold">Privacy by design</div><p className="text-ink-3 mt-1">No GPS, no live tracking. Areas are picked manually and photo metadata is stripped before display.</p></div>
+            <div><div className="font-semibold">Privacy by design</div><p className="text-ink-3 mt-1">No live tracking. Areas are picked manually, precise coordinates are attached only when a reporter chooses to share them, and photo metadata is stripped before storage.</p></div>
           </div>
         </div>
       </section>

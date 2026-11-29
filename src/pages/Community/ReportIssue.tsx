@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Send } from 'lucide-react';
+import { Crosshair, Lock, Send, X } from 'lucide-react';
 import type { Area, Category, Photo } from '../../types';
 import { AREAS, CATEGORIES, DEPARTMENT_FOR, SLA_HOURS } from '../../data/seed';
-import { currentUser, reportComplaint, useStore, validateNewComplaint } from '../../store';
+import { currentUser, reportComplaint, useStore, validateNewComplaint, type GeoPoint } from '../../store';
 import { PhotoUpload } from '../../components/evidence/PhotoUpload';
 import { Notice, PageHeader, Spinner, useToast } from '../../components/common/ui';
 import { cx, toLocalInput } from '../../utils/format';
@@ -16,19 +16,34 @@ export default function ReportIssue() {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [loc, setLoc] = useState<GeoPoint | null>(null);
+  const [locMsg, setLocMsg] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
   const harassment = f.category === 'Harassment hotspot';
 
   const upd = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF((s) => ({ ...s, [k]: v })); setErrs((e) => ({ ...e, [k]: '' })); };
 
-  function submit(e: FormEvent) {
+  /** Reads the device position only after an explicit click, which triggers the browser permission prompt. */
+  function locate() {
+    if (!('geolocation' in navigator)) { setLocMsg('This browser cannot share a location.'); return; }
+    setLocating(true);
+    setLocMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setLoc({ latitude: +p.coords.latitude.toFixed(6), longitude: +p.coords.longitude.toFixed(6), accuracy: Math.round(p.coords.accuracy) }); setLocating(false); },
+      (e) => { setLocMsg(e.code === e.PERMISSION_DENIED ? 'Location permission was denied. You can still submit without it.' : 'Your location could not be determined.'); setLocating(false); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  }
+
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (saving) return;
-    const payload = { ...f, category: f.category as Category, area: f.area as Area, photo, anonymous: harassment || f.anonymous };
+    const payload = { ...f, category: f.category as Category, area: f.area as Area, photo, anonymous: harassment || f.anonymous, location: harassment ? null : loc };
     const v = validateNewComplaint(payload);
     setErrs(v);
     if (Object.keys(v).length) { toast('bad', 'Please fix the highlighted fields.'); return; }
     setSaving(true);
-    const r = reportComplaint(payload);
+    const r = await reportComplaint(payload);
     setSaving(false);
     if (!r.ok) { toast('bad', r.error); return; }
     toast('ok', `Complaint ${r.value} submitted to ${DEPARTMENT_FOR[payload.category]}.`);
@@ -58,7 +73,7 @@ export default function ReportIssue() {
               <select id="area" className={cx('input', errs.area && 'input-error')} value={f.area} onChange={(e) => upd('area', e.target.value as Area)}>
                 <option value="">Select an area</option>{AREAS.map((a) => <option key={a}>{a}</option>)}
               </select>
-              {errs.area ? <div className="err">{errs.area}</div> : <div className="help">Chosen manually. SABOOT never reads your GPS.</div>}
+              {errs.area ? <div className="err">{errs.area}</div> : <div className="help">Chosen manually. Precise location is optional and only shared if you ask.</div>}
             </div>
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
@@ -77,6 +92,21 @@ export default function ReportIssue() {
             <textarea id="desc" rows={4} className={cx('input', errs.description && 'input-error')} value={f.description} maxLength={1000} onChange={(e) => upd('description', e.target.value)} placeholder="What is wrong, since when, and who is affected?" />
             {errs.description ? <div className="err">{errs.description}</div> : <div className="help">{f.description.length}/1000</div>}
           </div>
+          {!harassment && (
+            <div>
+              <div className="label">Precise location <span className="text-ink-4 font-normal">(optional)</span></div>
+              {loc ? (
+                <div className="flex items-center gap-3 text-[12.5px] border border-line rounded-md px-3 py-2 bg-paper">
+                  <Crosshair className="w-4 h-4 text-accent" />
+                  <span className="mono flex-1" data-testid="coords">{loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)} <span className="text-ink-3">±{loc.accuracy} m</span></span>
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setLoc(null)}><X className="w-3.5 h-3.5" />Remove</button>
+                </div>
+              ) : (
+                <button type="button" className="btn-secondary btn-sm" onClick={locate} disabled={locating}>{locating ? <Spinner /> : <Crosshair className="w-3.5 h-3.5" />}Attach my current location</button>
+              )}
+              <div className="help">{locMsg ?? 'Coordinates help the department find the exact spot. They are visible to other signed-in users.'}</div>
+            </div>
+          )}
           {harassment ? (
             <Notice tone="accent" icon={<Lock className="w-4 h-4" />}>Harassment reports are always anonymous and area-level only. A photo is optional. Never photograph people.</Notice>
           ) : null}
@@ -97,7 +127,7 @@ export default function ReportIssue() {
             <div className="flex justify-between"><span className="text-ink-3">Initial status</span><span>Reported</span></div>
           </div>
           <div className="divider" />
-          <p className="text-[12px] text-ink-3">Your photo is hashed in the browser so a repair cannot be "proved" by re-uploading it. You cannot verify your own complaint.</p>
+          <p className="text-[12px] text-ink-3">Your photo is fingerprinted in the browser and stored in SABOOT's cloud storage, so a repair cannot be "proved" by re-uploading it. You cannot verify your own complaint.</p>
           <button className="btn-primary w-full h-10" disabled={saving}>{saving ? <Spinner /> : <Send className="w-4 h-4" />}Submit complaint</button>
         </aside>
       </form>

@@ -1,28 +1,32 @@
 import { useSyncExternalStore } from 'react';
-import type { AppData, Area, Category, Complaint, Photo, Result, Status, User, Vote } from '../types';
-import { loadData, loadSession, saveData, saveSession, storageAvailable } from '../services/storage/local';
-import { AUTHORITY_TRANSITIONS, canEscalate, canSubmitEvidence, canVerify, computeVerdict, latestEvidence, votesForRound } from '../services/verification/verdict';
-import { evidenceChecks } from '../services/evidence/checks';
-import { buildSeed, DEPARTMENT_FOR, SLA_HOURS, SYSTEM_USER, authorityFor } from '../data/seed';
+import type { Id } from '../../convex/_generated/dataModel';
+import { api } from '../../convex/_generated/api';
+import type { AppData, Area, Category, Photo, Result, Status, User, Vote } from '../types';
+import { convex, errorMessage } from '../lib/convex';
+import { dataUrlToBlob, processUrl } from '../services/hashing/image';
+import { DEMO_PHOTOS } from '../data/seed';
 
+/**
+ * Client view of server state. `data` is a live mirror of the `dashboard.snapshot` query;
+ * every write goes through a Convex mutation that re-checks permissions on the server.
+ */
 interface State {
+  /** Auth state is known. */
   ready: boolean;
+  /** Signed in and waiting for the first snapshot. */
+  syncing: boolean;
   data: AppData | null;
   userId: string | null;
-  persistent: boolean;
   error: string | null;
 }
 
-let state: State = { ready: false, data: null, userId: null, persistent: true, error: null };
+let state: State = { ready: false, syncing: false, data: null, userId: null, error: null };
 const listeners = new Set<() => void>();
 const busy = new Set<string>();
 
-function emit() {
-  listeners.forEach((l) => l());
-}
 function set(p: Partial<State>) {
   state = { ...state, ...p };
-  emit();
+  listeners.forEach((l) => l());
 }
 
 export function useStore<T>(sel: (s: State) => T): T {
@@ -39,83 +43,55 @@ export function getState() {
   return state;
 }
 
-export async function init() {
-  const persistent = storageAvailable();
-  let data = persistent ? loadData() : null;
-  if (!data) {
-    try {
-      data = await buildSeed();
-      if (persistent) saveData(data);
-    } catch {
-      set({ ready: true, error: 'Demo data could not be loaded.', persistent });
-      return;
-    }
-  }
-  const sid = loadSession();
-  set({ ready: true, data, persistent, userId: sid && data.users.some((u) => u.id === sid) ? sid : null });
-}
-
-/** Applies a mutation; rolls back if it cannot be persisted so no data is silently lost. */
-function commit(next: AppData): Result {
-  if (state.persistent) {
-    const err = saveData(next);
-    if (err === 'quota') return { ok: false, error: 'Browser storage is full. Remove some photos or reset the demo data, then try again. Nothing was saved.' };
-    if (err) return { ok: false, error: 'Browser storage is unavailable. Your change was not saved.' };
-  }
-  set({ data: next });
-  return { ok: true, value: undefined };
-}
-
-function guard<T>(key: string, fn: () => Result<T>): Result<T> {
-  if (busy.has(key)) return { ok: false, error: 'This action is already being processed.' };
-  busy.add(key);
-  try {
-    return fn();
-  } finally {
-    busy.delete(key);
-  }
+/** Called by the sync bridge in App with the latest auth + query state. */
+export function applyServerState(p: Partial<State>) {
+  set(p);
 }
 
 export function currentUser(s: State = state): User | null {
   return s.data?.users.find((u) => u.id === s.userId) ?? null;
 }
 
-const nid = (p: string) => `${p}_${crypto.randomUUID().slice(0, 10)}`;
-const nowIso = () => new Date().toISOString();
-
-function patchComplaint(d: AppData, id: string, fn: (c: Complaint) => Complaint): AppData {
-  return { ...d, complaints: d.complaints.map((c) => (c.id === id ? fn(c) : c)) };
+async function guarded<T>(key: string, fn: () => Promise<T>): Promise<Result<T>> {
+  if (busy.has(key)) return { ok: false, error: 'This action is already being processed.' };
+  busy.add(key);
+  try {
+    return { ok: true, value: await fn() };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  } finally {
+    busy.delete(key);
+  }
 }
 
-function withTransition(c: Complaint, to: Status, by: string, note: string): Complaint {
-  return {
-    ...c,
-    status: to,
-    timeline: [...c.timeline, { id: nid('t'), at: nowIso(), from: c.status, to, byUserId: by, note }],
-  };
-}
+type Purpose = 'report' | 'repair' | 'demo';
 
-// ---------- auth ----------
-export function login(email: string, password: string, expected: string): Result<User> {
-  const u = state.data?.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-  if (!u || password !== expected) return { ok: false, error: 'Email or password is incorrect.' };
-  saveSession(u.id);
-  set({ userId: u.id });
-  return { ok: true, value: u };
-}
-export function loginAs(userId: string): Result<User> {
-  const u = state.data?.users.find((x) => x.id === userId);
-  if (!u) return { ok: false, error: 'Unknown demo account.' };
-  saveSession(u.id);
-  set({ userId: u.id });
-  return { ok: true, value: u };
-}
-export function logout() {
-  saveSession(null);
-  set({ userId: null });
+/** Uploads a processed photo to Convex storage and registers its fingerprints. */
+async function uploadPhoto(photo: Photo, purpose: Purpose): Promise<Id<'photos'>> {
+  const url = await convex.mutation(api.storage.generateUploadUrl, {});
+  const blob = await dataUrlToBlob(photo.dataUrl);
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  if (!res.ok) throw new Error('Photo upload failed. Check your connection and try again.');
+  const { storageId } = (await res.json()) as { storageId: Id<'_storage'> };
+  return convex.mutation(api.storage.registerPhoto, {
+    storageId,
+    sha256: photo.sha256,
+    aHash: photo.aHash,
+    exifDate: photo.exifDate ? Date.parse(photo.exifDate) : undefined,
+    fileName: photo.fileName,
+    width: photo.width,
+    height: photo.height,
+    purpose,
+  });
 }
 
 // ---------- complaints ----------
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+}
+
 export interface NewComplaint {
   title: string;
   category: Category;
@@ -125,8 +101,10 @@ export interface NewComplaint {
   observedAt: string;
   anonymous: boolean;
   photo: Photo | null;
+  location?: GeoPoint | null;
 }
 
+/** Instant form feedback. The server applies the same rules again. */
 export function validateNewComplaint(f: NewComplaint): Record<string, string> {
   const e: Record<string, string> = {};
   if (f.title.trim().length < 6) e.title = 'Give a short title of at least 6 characters.';
@@ -141,114 +119,64 @@ export function validateNewComplaint(f: NewComplaint): Record<string, string> {
   return e;
 }
 
-export function reportComplaint(f: NewComplaint): Result<string> {
-  return guard('report', () => {
-    const d = state.data;
-    const u = currentUser();
-    if (!d || !u || u.role !== 'community') return { ok: false, error: 'Only community members can report issues.' };
-    const errs = validateNewComplaint(f);
-    if (Object.keys(errs).length) return { ok: false, error: Object.values(errs)[0] };
-    const max = d.complaints.reduce((m, c) => Math.max(m, Number(c.id.replace(/\D/g, '')) || 0), 1000);
-    const id = `SB-${max + 1}`;
-    const createdAt = nowIso();
-    const c: Complaint = {
-      id, title: f.title.trim(), category: f.category, description: f.description.trim(), area: f.area, landmark: f.landmark.trim(),
-      observedAt: new Date(f.observedAt).toISOString(), createdAt, reporterId: u.id, anonymous: f.anonymous, status: 'REPORTED',
-      department: DEPARTMENT_FOR[f.category], assigneeId: null, assignedAt: null, slaHours: SLA_HOURS[f.category],
-      beforePhotoId: f.photo?.id ?? null, evidence: [], escalations: [], verifiedAt: null, demo: false,
-      timeline: [{ id: nid('t'), at: createdAt, from: null, to: 'REPORTED', byUserId: u.id, note: 'Complaint submitted by a community member.' }],
-    };
-    const photos = f.photo ? { ...d.photos, [f.photo.id]: f.photo } : d.photos;
-    const r = commit({ ...d, complaints: [c, ...d.complaints], photos });
-    return r.ok ? { ok: true, value: id } : r;
+export function reportComplaint(f: NewComplaint): Promise<Result<string>> {
+  return guarded('report', async () => {
+    const photoId = f.photo ? await uploadPhoto(f.photo, 'report') : undefined;
+    return convex.mutation(api.complaints.create, {
+      title: f.title,
+      category: f.category,
+      description: f.description,
+      area: f.area,
+      landmark: f.landmark,
+      observedAt: new Date(f.observedAt).getTime(),
+      anonymous: f.anonymous,
+      photoId,
+      latitude: f.location?.latitude,
+      longitude: f.location?.longitude,
+      locationAccuracy: f.location?.accuracy,
+    });
   });
 }
 
-export function authorityUpdate(id: string, to: Status, note: string): Result {
-  return guard(`upd:${id}`, () => {
-    const d = state.data;
-    const u = currentUser();
-    const c = d?.complaints.find((x) => x.id === id);
-    if (!d || !c) return { ok: false, error: 'Complaint not found.' };
-    if (!u || u.role !== 'authority') return { ok: false, error: 'Only the authority can update work status.' };
-    if (c.department !== u.affiliation) return { ok: false, error: `This complaint belongs to ${c.department}.` };
-    if (!(AUTHORITY_TRANSITIONS[c.status] ?? []).includes(to))
-      return { ok: false, error: `An authority cannot move a complaint from ${c.status} to ${to}. Verdicts come only from community verification.` };
-    let next = withTransition(c, to, u.id, note.trim() || (to === 'ASSIGNED' ? `Accepted by ${c.department}.` : 'Work started.'));
-    if (to === 'ASSIGNED') next = { ...next, assigneeId: u.id, assignedAt: nowIso() };
-    return commit(patchComplaint(d, id, () => next));
+export function authorityUpdate(code: string, to: Status, note: string): Promise<Result<null>> {
+  return guarded(`upd:${code}`, () => convex.mutation(api.complaints.authorityUpdate, { code, to, note }));
+}
+
+export function submitEvidence(code: string, photo: Photo, notes: string): Promise<Result<unknown>> {
+  return guarded(`ev:${code}`, async () => {
+    const photoId = await uploadPhoto(photo, 'repair');
+    return convex.mutation(api.evidence.submit, { code, photoId, notes });
   });
 }
 
-export function submitEvidence(id: string, photo: Photo, notes: string): Result {
-  return guard(`ev:${id}`, () => {
-    const d = state.data;
-    const u = currentUser();
-    const c = d?.complaints.find((x) => x.id === id);
-    if (!d || !c) return { ok: false, error: 'Complaint not found.' };
-    const perm = canSubmitEvidence(c, u);
-    if (!perm.ok) return perm;
-    if (c.department !== u!.affiliation) return { ok: false, error: `This complaint belongs to ${c.department}.` };
-    if (notes.trim().length < 10) return { ok: false, error: 'Describe the repair in at least 10 characters.' };
-    // Checks run before the photo is stored, so it is never compared against itself.
-    const checks = evidenceChecks(photo, c, d.complaints, d.photos);
-    const ev = { id: nid('ev'), photoId: photo.id, notes: notes.trim(), submittedBy: u!.id, submittedAt: nowIso(), checks };
-    const next = withTransition({ ...c, evidence: [...c.evidence, ev] }, 'PENDING_VERIFICATION', u!.id, `Repair evidence submitted: ${ev.notes}`);
-    return commit({ ...patchComplaint(d, id, () => next), photos: { ...d.photos, [photo.id]: photo } });
-  });
+export function submitVerification(code: string, vote: Vote, comment: string): Promise<Result<Status>> {
+  return guarded(`vote:${code}`, () => convex.mutation(api.verifications.submit, { code, vote, comment }));
 }
 
-export function submitVerification(id: string, vote: Vote, comment: string): Result<Status> {
-  return guard(`vote:${id}`, () => {
-    const d = state.data;
-    const u = currentUser();
-    const c = d?.complaints.find((x) => x.id === id);
-    if (!d || !c) return { ok: false, error: 'Complaint not found.' };
-    const perm = canVerify(c, u, d.verifications);
-    if (!perm.ok) return perm;
-    const ev = latestEvidence(c)!;
-    const v = { id: nid('v'), complaintId: id, evidenceId: ev.id, userId: u!.id, vote, comment: comment.trim().slice(0, 400), at: nowIso() };
-    const verifications = [...d.verifications, v];
-    const verdict = computeVerdict(ev.checks, votesForRound(c, verifications));
-    let next = c;
-    if (verdict.status !== c.status) {
-      next = withTransition(c, verdict.status, SYSTEM_USER, `Verdict: ${verdict.reason}`);
-      if (verdict.status === 'VERIFIED_FIXED') next = { ...next, verifiedAt: nowIso() };
+export function escalate(code: string, reason: string): Promise<Result<number>> {
+  return guarded(`esc:${code}`, () => convex.mutation(api.escalation.escalate, { code, reason }));
+}
+
+export function recordConfidence(helpful: boolean): Promise<Result<boolean>> {
+  return guarded('feedback', () => convex.mutation(api.dashboard.recordFeedback, { helpful }));
+}
+
+export function setUserRole(userId: string, role: User['role'], affiliation?: string): Promise<Result<null>> {
+  return guarded(`role:${userId}`, () => convex.mutation(api.users.setRole, { userId: userId as Id<'users'>, role, affiliation }));
+}
+
+export function setUserStatus(userId: string, status: 'active' | 'suspended'): Promise<Result<null>> {
+  return guarded(`status:${userId}`, () => convex.mutation(api.users.setStatus, { userId: userId as Id<'users'>, status }));
+}
+
+/** Fingerprints and uploads the bundled demo photos, then asks the server to rebuild demo records. */
+export function resetDemo(): Promise<Result<number>> {
+  return guarded('reset', async () => {
+    const photos: { key: string; photoId: Id<'photos'> }[] = [];
+    for (const [key, url] of Object.entries(DEMO_PHOTOS)) {
+      const p = await processUrl(url, key, 'demo', new Date().toISOString());
+      photos.push({ key, photoId: await uploadPhoto(p, 'demo') });
     }
-    const r = commit({ ...patchComplaint(d, id, () => next), verifications });
-    return r.ok ? { ok: true, value: verdict.status } : r;
+    return convex.mutation(api.demo.reset, { photos });
   });
 }
-
-export function escalate(id: string, reason: string): Result {
-  return guard(`esc:${id}`, () => {
-    const d = state.data;
-    const u = currentUser();
-    const c = d?.complaints.find((x) => x.id === id);
-    if (!d || !c) return { ok: false, error: 'Complaint not found.' };
-    const perm = canEscalate(c, u);
-    if (!perm.ok) return perm;
-    if (reason.trim().length < 10) return { ok: false, error: 'Give a reason of at least 10 characters.' };
-    const e = { id: nid('x'), at: nowIso(), byUserId: u!.id, reason: reason.trim(), level: c.escalations.length + 1 };
-    return commit(patchComplaint(d, id, (x) => ({ ...x, escalations: [...x.escalations, e] })));
-  });
-}
-
-export function recordConfidence(yes: boolean): Result {
-  const d = state.data;
-  if (!d) return { ok: false, error: 'Data not loaded.' };
-  return commit({ ...d, confidence: { yes: d.confidence.yes + (yes ? 1 : 0), no: d.confidence.no + (yes ? 0 : 1) } });
-}
-
-export async function resetDemo(): Promise<Result> {
-  const u = currentUser();
-  if (!u || u.role !== 'admin') return { ok: false, error: 'Only the platform admin can reset demo data.' };
-  try {
-    const seed = await buildSeed();
-    return commit(seed);
-  } catch {
-    return { ok: false, error: 'Demo data could not be rebuilt.' };
-  }
-}
-
-export { authorityFor };

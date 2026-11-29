@@ -7,6 +7,10 @@ export interface User {
   /** Short label such as a ward or department. */
   affiliation: string;
   email: string;
+  /** Demo identity: may only act on demo records. */
+  isDemo?: boolean;
+  /** Only reported to admins. */
+  suspended?: boolean;
 }
 
 export type Status =
@@ -30,7 +34,7 @@ export type Area = 'Kothrud' | 'Shivajinagar' | 'Hadapsar' | 'Baner' | 'Viman Na
 
 export interface Photo {
   id: string;
-  /** Data URL of the re-encoded image (EXIF stripped). */
+  /** Image source: Convex storage URL once uploaded, or a local data URL while previewing. */
   dataUrl: string;
   /** SHA-256 hex of the normalized 256x256 grayscale pixel buffer. */
   sha256: string;
@@ -119,16 +123,18 @@ export interface Complaint {
   escalations: Escalation[];
   verifiedAt: string | null;
   demo: boolean;
+  /** Only present when the reporter chose to share their device location. */
+  latitude?: number | null;
+  longitude?: number | null;
+  locationAccuracy?: number | null;
 }
 
 export interface AppData {
-  version: number;
   users: User[];
   complaints: Complaint[];
   photos: Record<string, Photo>;
   verifications: Verification[];
-  confidence: { yes: number; no: number };
-  seededAt: string;
+  confidence: { yes: number; no: number; answered: boolean };
 }
 
 export interface VerdictResult {

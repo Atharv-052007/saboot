@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AlertOctagon, ArrowUpRight, ClipboardList, FilePlus2, Gauge, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
+import { useAuthActions } from '@convex-dev/auth/react';
 import type { Role } from '../../types';
-import { currentUser, logout, useStore } from '../../store';
+import { currentUser, useStore } from '../../store';
 import { cx } from '../../utils/format';
-import { Logo } from '../common/ui';
+import { Logo, Spinner } from '../common/ui';
 
 interface Item { to: string; label: string; icon: ReactNode; roles: Role[] }
 const NAV: { group: string; items: Item[] }[] = [
@@ -34,7 +35,9 @@ const ROLE_LABEL: Record<Role, string> = { community: 'Community member', author
 
 export function RequireAuth() {
   const user = useStore((s) => currentUser(s));
+  const syncing = useStore((s) => s.syncing);
   const loc = useLocation();
+  if (syncing) return <div className="min-h-screen grid place-items-center text-ink-3 text-[13px]"><span className="flex items-center gap-2"><Spinner />Loading your workspace…</span></div>;
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   return <AppShell />;
 }
@@ -56,7 +59,7 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
 
 function AppShell() {
   const user = useStore((s) => currentUser(s))!;
-  const persistent = useStore((s) => s.persistent);
+  const { signOut } = useAuthActions();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -85,8 +88,8 @@ function AppShell() {
           <div className="text-[13px] text-white font-medium truncate">{user.name}</div>
           <div className="text-[11.5px] text-white/50 truncate">{ROLE_LABEL[user.role]} · {user.affiliation}</div>
         </div>
-        <button className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-white/75 hover:text-white hover:bg-white/10" onClick={() => { logout(); nav('/login'); }}>
-          <LogOut className="w-4 h-4" />Switch account
+        <button className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-white/75 hover:text-white hover:bg-white/10" onClick={async () => { await signOut(); nav('/login'); }}>
+          <LogOut className="w-4 h-4" />Sign out
         </button>
       </div>
     </nav>
@@ -104,9 +107,9 @@ function AppShell() {
       <header className="sticky top-0 z-30 h-14 bg-paper/90 backdrop-blur border-b border-line flex items-center gap-3 px-4 lg:px-8">
         <button className="lg:hidden btn-ghost btn-sm !px-1.5" onClick={() => setOpen((o) => !o)} aria-label="Open navigation">{open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}</button>
         <div className="lg:hidden"><Logo /></div>
-        <div className="hidden lg:block text-[12px] text-ink-3">Pune · Prototype environment with local demo data. Not connected to any municipal system.</div>
+        <div className="hidden lg:block text-[12px] text-ink-3">Pune · Shared live records{user.isDemo ? ' · You are using a demo identity' : ''}. Not connected to any municipal system.</div>
         <div className="ml-auto flex items-center gap-2">
-          {!persistent && <span className="text-[11.5px] text-warn">Storage unavailable — changes last until you close this tab</span>}
+          {user.isDemo && <span className="text-[11px] font-semibold px-1.5 h-5 inline-flex items-center rounded border border-line-2 text-ink-3">DEMO</span>}
           <span className="hidden sm:inline-flex h-7 items-center px-2.5 rounded border border-line-2 bg-white text-[12px] text-ink-2">{ROLE_LABEL[user.role]}</span>
         </div>
       </header>

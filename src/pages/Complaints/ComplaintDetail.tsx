@@ -22,16 +22,19 @@ function AuthorityActions({ c, user }: { c: Complaint; user: User }) {
     return <Notice icon={<Lock className="w-4 h-4" />}>This complaint is handled by {c.department}. You can view it but not update it.</Notice>;
   const next = AUTHORITY_TRANSITIONS[c.status] ?? [];
 
-  function move(to: Complaint['status']) {
-    const r = authorityUpdate(c.id, to, note);
+  async function move(to: Complaint['status']) {
+    if (busy) return;
+    setBusy(true);
+    const r = await authorityUpdate(c.id, to, note);
+    setBusy(false);
     if (!r.ok) return toast('bad', r.error);
     setNote('');
     toast('ok', `Status updated to ${STATUS_META[to].label}.`);
   }
-  function submit() {
+  async function submit() {
     if (!photo || busy) return;
     setBusy(true);
-    const r = submitEvidence(c.id, photo, repairNote);
+    const r = await submitEvidence(c.id, photo, repairNote);
     setBusy(false);
     setConfirm(false);
     if (!r.ok) return toast('bad', r.error);
@@ -50,7 +53,7 @@ function AuthorityActions({ c, user }: { c: Complaint; user: User }) {
             <input id="anote" className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={next[0] === 'ASSIGNED' ? 'e.g. Assigned to ward 12 crew' : 'e.g. Crew on site, cable being replaced'} />
             <div className="flex flex-wrap gap-2 mt-3">
               {next.map((to) => (
-                <button key={to} className="btn-primary" onClick={() => move(to)} data-testid={`move-${to}`}>
+                <button key={to} className="btn-primary" onClick={() => move(to)} disabled={busy} data-testid={`move-${to}`}>
                   {to === 'ASSIGNED' ? <UserCheck className="w-4 h-4" /> : <PlayCircle className="w-4 h-4" />}
                   {to === 'ASSIGNED' ? 'Accept complaint' : c.status === 'ASSIGNED' ? 'Start work' : 'Reopen work'}
                 </button>
@@ -89,13 +92,17 @@ function Escalation({ c, user }: { c: Complaint; user: User }) {
   const [open, setOpen] = useState(false);
   const [letter, setLetter] = useState(false);
   const [reason, setReason] = useState('');
+  const [sending, setSending] = useState(false);
   const perm = canEscalate(c, user);
   const eligible = c.status === 'NOT_VERIFIED' || c.status === 'DISPUTED' || isOverdue(c);
   if (!eligible && !c.escalations.length) return null;
   const text = escalationLetter(c, data.verifications);
 
-  function go() {
-    const r = escalate(c.id, reason);
+  async function go() {
+    if (sending) return;
+    setSending(true);
+    const r = await escalate(c.id, reason);
+    setSending(false);
     if (!r.ok) return toast('bad', r.error);
     setOpen(false);
     setReason('');
@@ -126,7 +133,7 @@ function Escalation({ c, user }: { c: Complaint; user: User }) {
         {!perm.ok && eligible && user.role !== 'authority' && <p className="help">{perm.error}</p>}
         <p className="text-[11.5px] text-ink-4">Escalations are recorded in SABOOT only. Nothing is sent to any government office.</p>
       </div>
-      <Modal open={open} onClose={() => setOpen(false)} title={`Escalate ${c.id}`} footer={<><button className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button><button className="btn-danger" onClick={go}>Escalate</button></>}>
+      <Modal open={open} onClose={() => setOpen(false)} title={`Escalate ${c.id}`} footer={<><button className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button><button className="btn-danger" onClick={go} disabled={sending}>{sending && <Spinner />}Escalate</button></>}>
         <label className="label" htmlFor="ereason">Reason</label>
         <textarea id="ereason" rows={3} className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why does this need senior attention?" />
       </Modal>
@@ -146,7 +153,7 @@ export default function ComplaintDetail() {
     return (
       <div className="card card-pad text-center max-w-md mx-auto mt-10">
         <h1 className="text-[17px] font-semibold">Complaint not found</h1>
-        <p className="text-ink-3 mt-1">No complaint with ID <span className="mono">{id}</span> exists in this browser's records.</p>
+        <p className="text-ink-3 mt-1">No complaint with ID <span className="mono">{id}</span> exists, or it is outside the records you can view.</p>
         <Link to="/app" className="btn-secondary mt-5">Back to dashboard</Link>
       </div>
     );
@@ -163,6 +170,11 @@ export default function ComplaintDetail() {
           <h1 className="text-[22px] font-semibold leading-tight mt-1.5">{c.title}</h1>
           <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[13px] text-ink-3">
             <span className="inline-flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" />{c.landmark ? `${c.landmark}, ` : ''}{c.area}</span>
+            {c.latitude != null && c.longitude != null && (
+              <a className="inline-flex items-center gap-1.5 link" href={`https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=18/${c.latitude}/${c.longitude}`} target="_blank" rel="noopener noreferrer" data-testid="coords-link">
+                <span className="mono">{c.latitude.toFixed(5)}, {c.longitude.toFixed(5)}</span>{c.locationAccuracy != null && <span className="text-ink-4">±{c.locationAccuracy} m</span>}
+              </a>
+            )}
             <span className="inline-flex items-center gap-1.5"><Hammer className="w-3.5 h-3.5" />{c.department}</span>
             <span className={cx('inline-flex items-center gap-1.5', overdue && 'text-bad')}><Clock className="w-3.5 h-3.5" />{overdue ? 'Overdue since ' : 'Due '}{fmtDate(new Date(dueAt(c)).toISOString(), true)}</span>
           </div>

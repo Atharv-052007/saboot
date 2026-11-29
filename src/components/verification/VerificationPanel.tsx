@@ -9,6 +9,7 @@ import { cx, fmtDate, STATUS_META } from '../../utils/format';
 export function displayName(id: string, viewer: User, users: User[]) {
   if (id === viewer.id) return 'You';
   if (id === 'system') return 'SABOOT verdict engine';
+  if (id === 'anonymous') return 'Anonymous community member';
   const u = users.find((x) => x.id === id);
   if (!u) return 'Unknown user';
   if (u.role !== 'community') return u.affiliation;
@@ -26,10 +27,10 @@ export function VerificationPanel({ complaint, verifications, viewer, users }: {
   const [confirm, setConfirm] = useState(false);
   const [sending, setSending] = useState(false);
 
-  function send() {
+  async function send() {
     if (!vote || sending) return;
     setSending(true);
-    const r = submitVerification(complaint.id, vote, comment);
+    const r = await submitVerification(complaint.id, vote, comment);
     setSending(false);
     setConfirm(false);
     if (!r.ok) { toast('bad', r.error); return; }
