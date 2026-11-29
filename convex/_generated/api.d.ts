@@ -20,6 +20,8 @@ import type * as lib_demoSpecs from "../lib/demoSpecs.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as lib_verificationEngine from "../lib/verificationEngine.js";
+import type * as lib_xp from "../lib/xp.js";
+import type * as rewards from "../rewards.js";
 import type * as storage from "../storage.js";
 import type * as users from "../users.js";
 import type * as verifications from "../verifications.js";
@@ -43,6 +45,8 @@ declare const fullApi: ApiFromModules<{
   "lib/permissions": typeof lib_permissions;
   "lib/validators": typeof lib_validators;
   "lib/verificationEngine": typeof lib_verificationEngine;
+  "lib/xp": typeof lib_xp;
+  rewards: typeof rewards;
   storage: typeof storage;
   users: typeof users;
   verifications: typeof verifications;

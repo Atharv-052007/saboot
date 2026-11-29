@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AlertOctagon, ArrowUpRight, ClipboardList, FilePlus2, Gauge, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
+import { AlertOctagon, ArrowUpRight, Award, ClipboardList, FilePlus2, Gauge, Gift, Inbox, LogOut, Map, Menu, MoonStar, Scale, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuthActions } from '@convex-dev/auth/react';
 import type { Role } from '../../types';
 import { currentUser, useStore } from '../../store';
@@ -17,6 +17,7 @@ const NAV: { group: string; items: Item[] }[] = [
       { to: '/app/complaints', label: 'All complaints', icon: <ClipboardList className="w-4 h-4" />, roles: ['community', 'admin'] },
       { to: '/app/verify', label: 'Verify repairs', icon: <ShieldCheck className="w-4 h-4" />, roles: ['community'] },
       { to: '/app/queue', label: 'Work queue', icon: <Inbox className="w-4 h-4" />, roles: ['authority'] },
+      { to: '/app/rewards', label: 'Rewards', icon: <Award className="w-4 h-4" />, roles: ['community', 'admin'] },
     ],
   },
   {
@@ -28,7 +29,7 @@ const NAV: { group: string; items: Item[] }[] = [
       { to: '/app/night-walk', label: 'Night-walk audit', icon: <MoonStar className="w-4 h-4" />, roles: ['community', 'authority', 'admin'] },
     ],
   },
-  { group: 'Platform', items: [{ to: '/app/users', label: 'Users & roles', icon: <Users className="w-4 h-4" />, roles: ['admin'] }] },
+  { group: 'Platform', items: [{ to: '/app/users', label: 'Users & roles', icon: <Users className="w-4 h-4" />, roles: ['admin'] }, { to: '/app/rewards-admin', label: 'Rewards management', icon: <Gift className="w-4 h-4" />, roles: ['admin'] }] },
 ];
 
 const ROLE_LABEL: Record<Role, string> = { community: 'Community member', authority: 'Authority', admin: 'Platform admin' };
@@ -96,15 +97,15 @@ function AppShell() {
   );
 
   return (
-    <div className="min-h-screen lg:pl-[248px]">
-      <aside className="hidden lg:block fixed inset-y-0 left-0 w-[248px] bg-ink">{side}</aside>
+    <div className="min-h-screen lg:pl-[248px] print:!pl-0">
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-[248px] bg-ink print:!hidden">{side}</aside>
       {open && (
         <div className="lg:hidden fixed inset-0 z-40">
           <div className="absolute inset-0 bg-ink/50" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-[264px] bg-ink fade-up">{side}</aside>
         </div>
       )}
-      <header className="sticky top-0 z-30 h-14 bg-paper/90 backdrop-blur border-b border-line flex items-center gap-3 px-4 lg:px-8">
+      <header className="sticky top-0 z-30 h-14 bg-paper/90 backdrop-blur border-b border-line flex items-center gap-3 px-4 lg:px-8 print:hidden">
         <button className="lg:hidden btn-ghost btn-sm !px-1.5" onClick={() => setOpen((o) => !o)} aria-label="Open navigation">{open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}</button>
         <div className="lg:hidden"><Logo /></div>
         <div className="hidden lg:block text-[12px] text-ink-3">Pune · Shared live records{user.isDemo ? ' · You are using a demo identity' : ''}. Not connected to any municipal system.</div>

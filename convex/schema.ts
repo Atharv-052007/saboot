@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { authTables } from '@convex-dev/auth/server';
-import { vArea, vCategory, vCheck, vLocation, vPhotoPurpose, vRole, vStatus, vVote } from './lib/validators';
+import { vArea, vCategory, vChampionCategory, vCheck, vLocation, vPhotoPurpose, vRedemptionStatus, vRewardKind, vRole, vStatus, vVote } from './lib/validators';
 
 export default defineSchema({
   ...authTables,
@@ -21,6 +21,9 @@ export default defineSchema({
     isDemo: v.optional(v.boolean()),
     demoKey: v.optional(v.string()),
     profileCreatedAt: v.optional(v.number()),
+    /** Admin hold: XP stays visible but cannot be used to redeem rewards. */
+    rewardsHold: v.optional(v.boolean()),
+    rewardsHoldReason: v.optional(v.string()),
   })
     .index('email', ['email'])
     .index('by_demoKey', ['demoKey'])
@@ -56,6 +59,7 @@ export default defineSchema({
     .index('by_createdAt', ['createdAt'])
     .index('by_demo', ['demo'])
     .index('by_district', ['district'])
+    .index('by_reporter', ['reporterId'])
     .index('by_beforePhoto', ['beforePhotoId']),
 
   photos: defineTable({
@@ -131,6 +135,74 @@ export default defineSchema({
   feedback: defineTable({ userId: v.id('users'), helpful: v.boolean(), at: v.number() }).index('by_user', ['userId']),
 
   counters: defineTable({ name: v.string(), value: v.number() }).index('by_name', ['name']),
+
+  // ---------- rewards ----------
+  rewards: defineTable({
+    name: v.string(),
+    milestone: v.string(),
+    description: v.string(),
+    kind: vRewardKind,
+    xpRequired: v.number(),
+    /** Digital rewards are delivered by SABOOT itself; everything else needs admin approval. */
+    automatic: v.boolean(),
+    active: v.boolean(),
+    /** Remaining units; undefined means not limited (digital rewards only). */
+    inventory: v.optional(v.number()),
+    validFrom: v.optional(v.number()),
+    validUntil: v.optional(v.number()),
+    maxPerUser: v.number(),
+    /** XP is only deducted when this is explicitly configured. */
+    deductXp: v.boolean(),
+    xpCost: v.number(),
+    sponsorId: v.optional(v.id('sponsors')),
+    sortOrder: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('by_sort', ['sortOrder']),
+
+  sponsors: defineTable({
+    name: v.string(),
+    contactName: v.optional(v.string()),
+    contactEmail: v.optional(v.string()),
+    agreement: v.string(),
+    status: v.union(v.literal('active'), v.literal('inactive')),
+    createdAt: v.number(),
+  }),
+
+  redemptions: defineTable({
+    rewardId: v.id('rewards'),
+    userId: v.id('users'),
+    status: vRedemptionStatus,
+    xpAtRequest: v.number(),
+    xpCharged: v.number(),
+    /** Contact or delivery note from the member; visible to admins only. */
+    deliveryNote: v.optional(v.string()),
+    certificateCode: v.optional(v.string()),
+    requestedAt: v.number(),
+    decidedAt: v.optional(v.number()),
+    decidedBy: v.optional(v.id('users')),
+    decisionNote: v.optional(v.string()),
+    fulfilledAt: v.optional(v.number()),
+    fulfilledBy: v.optional(v.id('users')),
+    fulfilmentNote: v.optional(v.string()),
+    demo: v.boolean(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_reward_user', ['rewardId', 'userId'])
+    .index('by_status', ['status']),
+
+  xpAdjustments: defineTable({ userId: v.id('users'), amount: v.number(), reason: v.string(), byAdmin: v.id('users'), at: v.number() }).index('by_user', ['userId']),
+
+  champions: defineTable({
+    month: v.string(),
+    category: vChampionCategory,
+    district: v.optional(v.string()),
+    userId: v.id('users'),
+    score: v.number(),
+    approvedBy: v.id('users'),
+    approvedAt: v.number(),
+    demo: v.boolean(),
+  }).index('by_month', ['month']),
 
   rateLimits: defineTable({ key: v.string(), windowStart: v.number(), count: v.number() }).index('by_key', ['key']),
 });

@@ -63,6 +63,40 @@ These are *supportive signals only*. A flag does not prove fraud, and a pass doe
 - Real-time updates through Convex reactive queries, with no refresh needed.
 - Admin role management and account suspension, an append-only audit log, and rate limiting.
 
+## Community rewards
+
+**How XP is earned.** XP is calculated on the server from records each time it is shown. It is never stored as a counter, so the same activity cannot count twice.
+
+| Activity | XP |
+| --- | --- |
+| Your report is accepted by the responsible department | +20 |
+| Your report's repair is independently verified as fixed | +30 |
+| You complete an independent verification (either vote) | +15 |
+| Admin adjustment (reason required, audited) | ± |
+
+**Milestones.** These are proposed tiers. Only the two digital rewards, which SABOOT delivers itself, start active. Physical and sponsored tiers stay listed as *Upcoming* until an admin adds stock (and, for sponsored types, links an active, recorded sponsor) and activates them.
+
+| XP | Milestone | Reward | Delivery |
+| --- | --- | --- | --- |
+| 100 | Reporter | Digital badge | Instant |
+| 300 | Guardian | Printable digital certificate with an ID | Instant |
+| 700 | Protector | SABOOT merchandise or partner discount | Admin approval |
+| 1500 | Community Champion | Sponsored gift voucher | Admin approval |
+| 3000 | Elite Guardian | Premium merchandise and recognition | Admin approval |
+
+**Redemption flow.** A reward is Locked, then Unlocked or Available, then Redemption Requested, then Approved (one unit of stock is reserved), then Fulfilled. An admin can reject a request with a reason. XP is only deducted if a reward is explicitly configured to cost XP.
+
+**Monthly champions.** Admins see candidates computed from that month's records and approve winners in four categories: Best Community Contributor, Most Helpful Verifier, Highest Verified Impact and District Community Champion. Vote direction is never scored.
+
+**Fraud controls.**
+- Claim limits per member.
+- Review signals: the same pair of verifiers repeatedly verifying together, or unusual report volume. These only prompt a human review.
+- Admin redemption holds.
+- Demo accounts can only claim digital rewards.
+- Every reward action is written to the audit log.
+
+Admins manage all of this under **Rewards management**.
+
 ## Tech stack
 
 | Layer | Technology |
@@ -103,6 +137,7 @@ npx convex dev          # creates or links a Convex deployment and writes .env.l
 node scripts/setup-auth-keys.mjs
 npx convex env set SITE_URL http://localhost:5173
 npx convex run demo:ensureDemoUsers
+npx convex run rewards:seedDefaults
 npm run dev
 ```
 
@@ -113,7 +148,8 @@ Optional: set `SABOOT_ADMIN_EMAILS` (comma-separated) on the Convex deployment. 
 ## Tests
 
 ```bash
-npm test                # verdict rule unit tests
+npm test                # verdict rule and Maharashtra boundary unit tests
+node scripts/rewards-check.mjs scripts/.demo-ids.json            # reward rules against a dev backend
 npm run build           # typecheck and production build
 ```
 

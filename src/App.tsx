@@ -13,6 +13,9 @@ import ComplaintList from './pages/Complaints/ComplaintList';
 // Map pages pull in Leaflet, so they load on demand.
 const ReportIssue = lazy(() => import('./pages/Community/ReportIssue'));
 const ComplaintDetail = lazy(() => import('./pages/Complaints/ComplaintDetail'));
+const RewardsPage = lazy(() => import('./pages/Rewards'));
+const CertificatePage = lazy(() => import('./pages/Rewards').then((m) => ({ default: m.CertificatePage })));
+const RewardsAdmin = lazy(() => import('./pages/Rewards/Admin'));
 const pageFallback = <div className="py-16 grid place-items-center text-ink-3 text-[13px]"><span className="flex items-center gap-2"><Spinner />Loading…</span></div>;
 import { AuthorityQueue, DisputedLedger, Escalations, NotFound, UsersPage, VerifyQueue } from './pages/Accountability';
 import { Corridors, NightWalk } from './pages/NightWalkAudit';
@@ -60,6 +63,9 @@ export default function App() {
             <Route path="corridors" element={<Corridors />} />
             <Route path="night-walk" element={<NightWalk />} />
             <Route path="users" element={<RequireRole roles={['admin']}><UsersPage /></RequireRole>} />
+            <Route path="rewards" element={<Suspense fallback={pageFallback}><RewardsPage /></Suspense>} />
+            <Route path="rewards/certificate/:id" element={<Suspense fallback={pageFallback}><CertificatePage /></Suspense>} />
+            <Route path="rewards-admin" element={<RequireRole roles={['admin']}><Suspense fallback={pageFallback}><RewardsAdmin /></Suspense></RequireRole>} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route path="*" element={<NotFound />} />

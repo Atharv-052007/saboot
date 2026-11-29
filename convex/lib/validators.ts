@@ -46,3 +46,9 @@ export const vCheck = v.object({
   matchComplaintId: v.optional(v.string()),
   distance: v.optional(v.number()),
 });
+
+export const vRewardKind = v.union(v.literal('badge'), v.literal('certificate'), v.literal('merchandise'), v.literal('discount'), v.literal('voucher'), v.literal('premium'));
+
+export const vRedemptionStatus = v.union(v.literal('requested'), v.literal('approved'), v.literal('fulfilled'), v.literal('rejected'));
+
+export const vChampionCategory = v.union(v.literal('contributor'), v.literal('verifier'), v.literal('impact'), v.literal('district'));
